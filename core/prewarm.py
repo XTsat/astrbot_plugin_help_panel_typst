@@ -71,6 +71,7 @@ class PrewarmService:
             try:
                 await task
             except asyncio.CancelledError:
+                # 主动取消是正常收尾路径, 不是错误
                 pass
             except Exception as e:
                 # 卸载阶段的清理异常只记账, 不阻断 terminate 的其余步骤

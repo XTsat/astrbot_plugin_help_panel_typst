@@ -21,8 +21,6 @@ const READY_TIMEOUT_MS = 15000;
 const NOTICE_DURATION_MS = 4000;
 /** 多页下载之间的间隔，避免同一轮的多次下载被浏览器合并成一次 */
 const DOWNLOAD_STAGGER_MS = 150;
-/** 「渲染用测试精度」只保存在本机，换浏览器/清缓存后回到 144 */
-const TEST_PPI_KEY = "helpTypst.previewTestPpi";
 /** 精度对比的兜底档位；正常由后端 options.compare 下发 */
 const COMPARE_FALLBACK_PPIS = [72, 96, 128, 144, 192, 256, 384];
 const COMPARE_FALLBACK_DEFAULT_PPIS = [96, 144, 256, 384];
@@ -2727,20 +2725,18 @@ function buildStyleFromState(includePresets = false) {
   return style;
 }
 
+// 插件视图跑在没有 allow-same-origin 的沙箱 iframe 里, 浏览器存储一律抛错,
+// 所以测试精度只放本次页面会话内存, 刷新后回到 144
+let sessionTestPpi = 144;
+
 function readStoredTestPpi() {
-  try {
-    const value = Number(window.localStorage.getItem(TEST_PPI_KEY));
-    return Number.isFinite(value) && value >= 72 && value <= 384 ? value : 144;
-  } catch (error) {
-    return 144;
-  }
+  return sessionTestPpi;
 }
 
 function storeTestPpi(value) {
-  try {
-    window.localStorage.setItem(TEST_PPI_KEY, String(Math.round(value)));
-  } catch (error) {
-    // 隐私模式等场景 localStorage 不可用，测试精度仅本次会话生效
+  const rounded = Math.round(value);
+  if (Number.isFinite(rounded) && rounded >= 72 && rounded <= 384) {
+    sessionTestPpi = rounded;
   }
 }
 

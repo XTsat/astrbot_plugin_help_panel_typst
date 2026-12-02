@@ -93,7 +93,7 @@ def _plain_text(event: AstrMessageEvent) -> str:
     return join_plain_parts(parts)
 
 
-def _is_image_component(comp: Any) -> bool:
+def _is_image_component(comp: object) -> bool:
     """判断消息段是不是图片
 
     用类名判断而不是 isinstance: 不同适配器/版本可能给出各自的 Image 子类,

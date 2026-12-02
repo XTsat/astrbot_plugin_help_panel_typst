@@ -24,6 +24,8 @@ def force_memory_release():
             libc = ctypes.CDLL("libc.so.6")
             libc.malloc_trim(0)
         except Exception:
+            # 这里只是尽力归还内存: 非 glibc 或裁剪过的 libc 没有 malloc_trim,
+            # 失败不影响出图结果, 因此不记日志也不中断流程
             pass
 
 
