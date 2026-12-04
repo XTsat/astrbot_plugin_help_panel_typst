@@ -3,7 +3,7 @@
 > 本文件是 [`../AGENTS.md`](../AGENTS.md) 的细则页：WebUI 视图的目录结构、bridge 通信、脚本加载方式与错误兜底。
 > 不在自动注入范围内，需要时用 `read` 打开。
 >
-> **本项目回填（覆盖模板基线）**：页面放在 **`pages/preview/`** 而非 `views/`（`views/` 仅 AstrBot ≥ 4.29.2 生效，`pages/` 自 4.24.2 起可用）；i18n 同时写 `views.preview.*` 与 `pages.preview.*`（迁移期兼容）。等 `astrbot_version` 下限提到 4.29.2 以上再整体迁到 `views/`。下文按 `views/` 书写，路径口径按本条替换。
+> **本项目回填**：页面在 `views/preview/`，`metadata.yaml` 已声明 `views`（`name: preview` + 标题/描述），`astrbot_version` 为 `>=4.29.2`；i18n 只保留 `views.preview.*`，旧的 `pages.preview.*` 兼容键已随 `pages/` 目录一并移除。
 
 ---
 

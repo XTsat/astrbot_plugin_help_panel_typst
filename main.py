@@ -208,7 +208,7 @@ class HelpTypst(Star):
         # /typst font 触发的自重载: terminate 跳过重复字体扫描 (新实例 initialize 会再扫)
         self._skip_rescan_on_terminate = False
 
-        # 6. 网页样式预览 (pages/preview): 老版本 AstrBot 没有 register_web_api,
+        # 6. 网页样式预览 (views/preview): 老版本 AstrBot 没有 register_web_api,
         # 此时跳过注册, 插件其余功能不受影响
         self.preview_service = PreviewService(
             star=self,

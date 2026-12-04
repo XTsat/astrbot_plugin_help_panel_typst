@@ -137,7 +137,7 @@ class InternalCFG:
     NAME_ORDER_INDEX: str = "order_index.json"
     ORDER_INDEX_VERSION: int = 1
 
-    # ---- 网页实时预览 (pages/preview) ----
+    # ---- 网页实时预览 (views/preview) ----
     # 预览默认按插件设置里的清晰度渲染, 可在面板里临时调低换取更短等待时间
     PREVIEW_SUPPORTED_MODES: tuple[str, ...] = (
         "command",

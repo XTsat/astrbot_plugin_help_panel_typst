@@ -20,7 +20,7 @@
 | `domain/` `utils/` `core/` | ✅ | 分层业务代码（见下） |
 | `templates/base.typ` | ✅ | Typst 渲染模板：消费 JSON payload 与 sys_inputs |
 | `resources/` | ✅ | 内置字体与背景图 |
-| `pages/preview/` | 可选 | 样式预览页静态资源（`index.html` / `app.js` / `style.css`），数据来自 `main.py` 注册的 Web API |
+| `views/preview/` | 可选 | 样式预览页静态资源（`index.html` / `app.js` / `style.css`），数据来自 `main.py` 注册的 Web API |
 | `.astrbot-plugin/i18n/` | 可选 | 提示文案的多语言文件（`zh-CN.json` / `en-US.json`），无对应文件时回落中文 |
 | `preview/` | 可选 | README 用图统一存放处：功能预览图与首图 `hero_preview.png` |
 
@@ -48,7 +48,7 @@ core/                # [核心业务层] 纯 Python 逻辑
   prewarm.py         #   PrewarmService：启动后与插件条目变化时的静态缓存预热（后台任务 + 指纹比对）
   order_index.py     #   OrderSnapshotStore：「编号 → 插件名」快照（引用回复按发图那一刻的编号解析）
 templates/base.typ   # 渲染模板
-pages/preview/       # 样式预览页静态资源（app.js / index.html / style.css）
+views/preview/       # 样式预览页静态资源（app.js / index.html / style.css）
 .astrbot-plugin/     # 插件元数据与多语言文案（i18n/）
 resources/fonts/     # 内置字体（LXGW Neo XiHei、Noto Color Emoji）
 resources/images/    # 内置背景图（安装时导入数据目录 backgrounds）
@@ -116,12 +116,12 @@ order_index.json                                                           # 各
 - 分类规则由 `CategoryConfig.match(title, desc)` 归类：**名称/展示名命中优先**于简短描述/描述命中，同层级**长关键词优先**，长度相同按列表顺序；中文关键词子串匹配，纯英文关键词按整词匹配；全部未命中用兜底分类。缓存快照使用 `CategoryConfig.to_plain()`。
 - 颜色来源：内置主题色板在 `DefaultCFG.PRESETS`，分类色槽为 `cat_slot_0`~`cat_slot_9`；分类规则 `color` 支持 `slot_N`、`#RRGGBB`、留空（按顺序自动分配）。新增主题预设只需在 `DefaultCFG.PRESETS` 登记配色，`active_preset` 与字体下拉 `options` 由 `FontManager.update_json_schema` 运行时同步到内存 Schema，不要手改磁盘 schema 的 `options`。
 
-## 样式预览页（pages/preview/）
+## 样式预览页（views/preview/）
 
-- 静态资源 `index.html` / `app.js` / `style.css`，零构建（原生 ES module），通信只走 bridge（见 [`../agent-docs/views.md`](../agent-docs/views.md)）；AstrBot 对 `pages/` 仍兼容（上游优先 `views/`）。
+- 静态资源 `index.html` / `app.js` / `style.css`，零构建（原生 ES module），通信只走 bridge（见 [`../agent-docs/views.md`](../agent-docs/views.md)）。目录为 `views/preview/`：AstrBot 自 4.29.2 起识别 `views/`，`metadata.yaml` 的 `astrbot_version` 已同步抬到 `>=4.29.2`；显示名由 `metadata.yaml` 的 `views[].title` 钉住，`name` 必须等于目录名 `preview`。
 - 后端接口在 `main.py` 以 `api_` 前缀注册（`api_preview_options`、`api_preview_render`、`api_preview_apply`、`api_preview_style_export` / `api_preview_style_import`），路由必须带插件名前缀。
 - 取数、试渲染、应用配置与内存缓存由 `core/preview.py` 负责；样式包导出/导入由 `core/style_pack.py` 负责（复用 preview 的收敛链路，非法颜色/失效字体/不存在的背景图跳过并提示）。
-- 改静态资源后至少跑 `node --check pages/preview/app.js`，并在插件详情页做一次真实访问验证。
+- 改静态资源后至少跑 `node --check views/preview/app.js`，并在插件详情页做一次真实访问验证。
 
 ## 持久化
 

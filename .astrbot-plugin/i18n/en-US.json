@@ -1,10 +1,4 @@
 {
-  "pages": {
-    "preview": {
-      "title": "Help Panel Live Preview",
-      "description": "Tweak help panel styles and preview the rendered image live"
-    }
-  },
   "views": {
     "preview": {
       "title": "Help Panel Live Preview",

@@ -9,11 +9,11 @@
 >
 > 与上游 v0.4.2 的已回填差异（合并时不得被上游措辞覆盖，冲突时以本文件与 `docs/project*.md` 为准）：
 > - 日志前缀固定为 `[HelpTypst]`（上游写 `[{PLUGIN_NAME}]`）。
-> - 语法与运行基线：代码保持 **3.10 兼容语法**，`metadata.yaml` 声明 `astrbot_version: ">=4.9.2"`；上游客栈基线为 Python 3.12+ / AstrBot ≥ 4.14.7，本项目**不跟进**该下限。
+> - 语法与运行基线：代码保持 **3.10 兼容语法**；上游客栈基线为 Python 3.12+ / AstrBot ≥ 4.14.7，本项目**不跟进**该下限，而是按实际用到的能力定 `metadata.yaml` 的 `astrbot_version`（当前 `>=4.29.2`，见下方 `views/` 一条）。
 > - 不使用 `@register`，插件身份与版本以 `metadata.yaml` 为准（`agent-docs/code.md` 的骨架示例按此转换）。
 > - README 为**中文单语**四板块格式（上游要求 `README.md` + `README_en.md` 双语）；本项目无版本徽章。
 > - 历史 CHANGELOG（v0.4.3 及以前）沿用旧内联格式，**保持不动**（不为了统一而重写历史）。老版本折叠已启用，但当前 `CHANGELOG.md` 仍是 v0.3.2 口径的「`[Unreleased]` + 最近 **3** 段展开」；上游 v0.4.2 改为「最近 **5** 段展开 + `<summary>` 必带一句话重点」——**下次发版时按 5 段口径执行**，历史段不回溯补重点句，也不回溯补 `⚠️` 标记（当时未按该格式记录）。
-> - WebUI 页面目录用 `pages/preview/`（上游优先 `views/`）：`views/` 只在 AstrBot ≥ 4.29.2 生效，`pages/` 自 4.24.2 起可用，保留 `pages/` 是为兼容低版本；i18n 同时写 `views.preview.*`（新键）与 `pages.preview.*`（迁移期兼容），等 `astrbot_version` 下限提到 4.29.2 以上再整体迁到 `views/`，届时一并补 `metadata.yaml` 的 `views[].title` 显示名。
+> - WebUI 页面目录用上游默认的 `views/preview/`（`pages/` 兼容目录已移除）：`views/` 只在 AstrBot ≥ 4.29.2 被识别，因此 `metadata.yaml` 的 `astrbot_version` 同步抬到 `>=4.29.2`（对更早核心属破坏性变更）——遇到本项目正文里 `astrbot_version` 下限与上游基线（≥ 4.14.7）的差异，以本条为准。显示名由 `metadata.yaml` 的 `views[].title` 钉住，i18n 只保留 `views.preview.*`。
 > - 渲染子进程池**即用即销**：`pool.shutdown(wait=False, cancel_futures=True)`，不用 `with`——超时/取消时阻塞等待子进程会卡住事件循环；`agent-docs/code.md` 的 `with ProcessPoolExecutor(...)` 写法在本项目不适用。
 > - 本项目当前**不调用大模型、不注册 `@filter.llm_tool`**：`agent-docs/llm.md` / `llm-tools.md` 已随模板带走（缺页 = 该规则静默失效），将来加这类能力时先读，并按其中的失败语义与权限硬规则执行。
 
@@ -45,7 +45,7 @@
 ## 3. 技术栈与依赖
 
 - Python：代码保持 **3.10 兼容语法**（`list[str]`、`X | None`），不依赖 3.11+ 语义；实际运行环境由 AstrBot 决定（上游客栈基线 3.12+ / AstrBot ≥ 4.14.7，本项目不跟进）。
-- AstrBot **>= 4.9.2**（见 `metadata.yaml`）：`astrbot.api.star`（`Context` / `Star` / `StarTools`）、`astrbot.api.event`（`filter` / `AstrMessageEvent`）、`astrbot.api`（`logger` / `AstrBotConfig`）、`core.star.*`、`core.agent.mcp_client.MCPTool`。
+- AstrBot **>= 4.29.2**（见 `metadata.yaml`；`views/` 页面自该版本起被识别）：`astrbot.api.star`（`Context` / `Star` / `StarTools`）、`astrbot.api.event`（`filter` / `AstrMessageEvent`）、`astrbot.api`（`logger` / `AstrBotConfig`）、`core.star.*`、`core.agent.mcp_client.MCPTool`。
 - `typst >= 0.14.7`（`typst.compile()` 编译、`typst.Fonts` 扫描字体）与 `pydantic`（V2）写进 `requirements.txt`；**Pillow** 由 AstrBot 运行环境提供，**不在** `requirements.txt`；项目不依赖 `fonttools`。
 - 依赖只进 `requirements.txt`，复杂/较重的依赖**惰性 import**；禁止无关依赖，禁止把日志库写进 `requirements.txt`；依赖缺失必须优雅降级，不能让插件加载失败。细则见 [`agent-docs/code.md`](agent-docs/code.md)。
 
@@ -61,7 +61,7 @@
 - **注释与 docstring**：注释只写 non-obvious reason；不保留被注释掉的旧代码、半成品 TODO、调试输出；**指令 docstring 就是帮助面板展示描述**，用中文一句话面向使用者书写。
 - **模型调用**（将来接模型时生效）：取 Provider 走「异步优先、同步回退」；`text_chat` 失败（超时 / 取不到模型 / 不支持图像）**禁止静默当作成功或放行**，必须显式报错或按配置降级；独立问答要隔离会话（`contexts=[]`）。细则见 [`agent-docs/llm.md`](agent-docs/llm.md)。
 
-命名、类型细节、注释、错误处理与降级、并发写法、回复消息、权限、指令注册示例、配置读取模式：见 [`agent-docs/code.md`](agent-docs/code.md)；本项目样式预览放在 `pages/preview/`（原生 ES module + bridge，零构建），视图规范见 [`agent-docs/views.md`](agent-docs/views.md)；PR 描述另见 [`agent-docs/notes.md`](agent-docs/notes.md)。
+命名、类型细节、注释、错误处理与降级、并发写法、回复消息、权限、指令注册示例、配置读取模式：见 [`agent-docs/code.md`](agent-docs/code.md)；本项目样式预览放在 `views/preview/`（原生 ES module + bridge，零构建），视图规范见 [`agent-docs/views.md`](agent-docs/views.md)；PR 描述另见 [`agent-docs/notes.md`](agent-docs/notes.md)。
 
 ## 5. 配置与数据文件
 
@@ -73,7 +73,7 @@
 - **用户数据只能落插件数据目录** `StarTools.get_data_dir()`（`data/plugin_data/astrbot_plugin_help_panel_typst/`）；**禁止写进插件自身目录**——更新/重装会覆盖插件目录，数据直接丢。配置写入走 `_save_config_patch`（只传本次改动的键）。
 - 让用户选模型用 `_special: "select_provider"`，**留空 = 当前会话的对话模型**；解析见 [`agent-docs/llm.md`](agent-docs/llm.md)（本项目尚未接入）。
 - 依赖新版才有的字段或能力时，必须在 `metadata.yaml` 的 `astrbot_version` 写下限——旧版对未知字段**静默忽略**，填了不生效且不报错。
-- **页面显示名**：独立插件页的侧边栏 / 悬停卡片 / 详情页标题只认 `metadata.yaml` 的 `views[].title`，**不声明就回落成页面目录名**；`views` 自 AstrBot 4.30.0 起才被读取，更早版本静默回落、页面与功能照常，属纯显示降级，不必因此抬高 `astrbot_version`。本项目现用 `pages/preview/`，**迁移到 `views/` 时一并声明 `views`（`name` 必须等于目录名）**，细则见 [`agent-docs/metadata.md`](agent-docs/metadata.md)。
+- **页面显示名**：独立插件页的侧边栏 / 悬停卡片 / 详情页标题只认 `metadata.yaml` 的 `views[].title`，**不声明就回落成页面目录名**；单为显示名（`title` / `description`）不必抬高 `astrbot_version`——旧版静默回落、页面与功能照常（本项目已因 `views/` 目录本身要求 `>=4.29.2`，不涉及这条豁免）。本项目已用 `views/preview/` 并在 `metadata.yaml` 声明了 `views`（`name` 必须等于目录名 `preview`），改动显示名时同步 `views[].title` 与 i18n 的 `views.preview.*`，细则见 [`agent-docs/metadata.md`](agent-docs/metadata.md)。
 - 配色、分类规则与持久化细节见 [`docs/project.md`](docs/project.md)；渲染契约与缓存机制见 [`docs/project-render.md`](docs/project-render.md)。
 
 ## 6. 指令注册与命令清单
@@ -103,7 +103,7 @@
 | 写 / 改 `README.md`（写作视角、表头与四大板块、双语） | [`agent-docs/readme.md`](agent-docs/readme.md) |
 | 写 / 改 `metadata.yaml`（`category` 分类等） | [`agent-docs/metadata.md`](agent-docs/metadata.md) |
 | 写 / 改 `_conf_schema.json`（字段、分组折叠） | [`agent-docs/config.md`](agent-docs/config.md) |
-| 写 / 改 `pages/preview/`（bridge、沙箱、配色、i18n） | [`agent-docs/views.md`](agent-docs/views.md) |
+| 写 / 改 `views/preview/`（bridge、沙箱、配色、i18n） | [`agent-docs/views.md`](agent-docs/views.md) |
 | 写代码（命名、日志、并发、指令、配置读取） | [`agent-docs/code.md`](agent-docs/code.md) |
 | 调用大模型 / Provider（取模型、text_chat、流式、多模态、失败语义） | [`agent-docs/llm.md`](agent-docs/llm.md) |
 | 让模型调用插件功能（`@filter.llm_tool`、工具描述、权限、命名冲突） | [`agent-docs/llm-tools.md`](agent-docs/llm-tools.md) |
@@ -126,7 +126,7 @@
 - **版本号只在准备发布时递增**：日常提交不碰 `metadata.yaml` 的 `version`；一次发版汇总多个提交后才确认版本号，并同步 CHANGELOG 与 `metadata.yaml`。
 - **测试默认不写**：不主动新建测试文件、不为每次改动补测试、不把测试当提交门槛——只有用户明确要求「写测试 / 加单测」时才写。**禁止为「防止某实现被改回去」写测试**锁死内部细节，那会让正常重构变红。
 - 提交信息内容标准（type 用法、scope、subject 长度、正文与 footer、粒度、正反例）、SemVer 档位与验证命令见 [`agent-docs/commit.md`](agent-docs/commit.md)。
-- 本项目验证：`python -m compileall -q .`、`python -m ruff format .`；改 `pages/preview/` 静态资源后跑 `node --check pages/preview/app.js`；涉及渲染的改动手工核对缓存失效逻辑（清 KV 与 `cache_menu_*` 后重测）。
+- 本项目验证：`python -m compileall -q .`、`python -m ruff format .`；改 `views/preview/` 静态资源后跑 `node --check views/preview/app.js`；涉及渲染的改动手工核对缓存失效逻辑（清 KV 与 `cache_menu_*` 后重测）。
 
 ## 9. 最终检查清单
 

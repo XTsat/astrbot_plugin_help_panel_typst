@@ -35,6 +35,13 @@ const COMPARE_TIMEOUT_MS = 90000;
 
 /** 当前渲染在途的 Promise；用于合并并发请求 */
 let inFlight = null;
+/**
+ * 对比精度（test_ppi）只放本次页面会话内存：视图跑在没有 allow-same-origin 的沙箱
+ * iframe 里，浏览器存储一律抛错；刷新后回到默认值。
+ * 必须声明在 `state` 之前——`state.testPpi` 初始化时就会调用 `readStoredTestPpi()`，
+ * 晚于它的 `let` 落在暂时性死区，整个模块会以 ReferenceError 中断。
+ */
+let sessionTestPpi = 144;
 /** color key -> { swatch, hex }，避免每次改色都重新查询 DOM */
 const colorInputs = new Map();
 /** 对比卡片 -> 上次渲染的 item：切换精度时复用未变化的列，避免整列重新解码 */
@@ -2724,10 +2731,6 @@ function buildStyleFromState(includePresets = false) {
   }
   return style;
 }
-
-// 插件视图跑在没有 allow-same-origin 的沙箱 iframe 里, 浏览器存储一律抛错,
-// 所以测试精度只放本次页面会话内存, 刷新后回到 144
-let sessionTestPpi = 144;
 
 function readStoredTestPpi() {
   return sessionTestPpi;

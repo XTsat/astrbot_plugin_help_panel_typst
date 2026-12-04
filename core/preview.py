@@ -1,7 +1,7 @@
 """网页实时预览（Plugin Pages）后端
 
 把「样式 → 渲染配置 → Typst 编译 → 图片」这条链路抽出来，供 dashboard 的
-pages/preview 页面调用。预览始终走临时文件，不读写正式发图的静态缓存。
+views/preview 页面调用。预览始终走临时文件，不读写正式发图的静态缓存。
 """
 
 import asyncio

@@ -5,9 +5,13 @@ short_desc: 插件、指令、事件与过滤器渲染成精美长图，支持�
 version: v0.9.2 # 插件版本号。格式：v1.1.1 或者 v1.1
 author: XTsat # 作者
 repo: https://github.com/XTsat/astrbot_plugin_help_panel_typst # 插件的仓库地址
-astrbot_version: ">=4.9.2" # 插件依赖的 AstrBot 版本范围
+astrbot_version: ">=4.29.2" # 插件依赖的 AstrBot 版本范围（views/ 页面自 4.29.2 起被识别）
 category: utility # （可选）插件市场分类 ID，单值：实用工具
 social_link: https://xtsat.cc.cd/posts/202607031752.html   # （可选）你的个人网站、GitHub 主页等
+views:                                    # （可选）插件视图声明：显示名只认这里的 title
+  - name: preview                         # 必须与本插件页面目录名一致（views/preview/）
+    title: 插件帮助面板实时预览
+    description: 实时调整帮助面板样式并预览渲染效果
 tags:                                      # （可选）标签列表，用于插件市场分类和搜索；一个标签一个概念，复合词要拆开
   - 菜单
   - 帮助
