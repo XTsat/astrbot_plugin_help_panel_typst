@@ -1,7 +1,7 @@
 # 项目结构与数据流（本项目回填）
 
 > 本文件是 [`../AGENTS.md`](../AGENTS.md) 的项目细则页：本项目的核心文件清单、目录树、运行时数据目录、分层约束、核心数据流与配置/分类规则。
-> 模板通用规则见 [`structure.md`](structure.md)；渲染与缓存见 [`project-render.md`](project-render.md)。
+> 模板通用规则见 [`structure.md`](../agent-docs/structure.md)；渲染与缓存见 [`project-render.md`](project-render.md)。
 
 ---
 
@@ -118,7 +118,7 @@ order_index.json                                                           # 各
 
 ## 样式预览页（pages/preview/）
 
-- 静态资源 `index.html` / `app.js` / `style.css`，零构建（原生 ES module），通信只走 bridge（见 [`views.md`](views.md)）；AstrBot 对 `pages/` 仍兼容（上游优先 `views/`）。
+- 静态资源 `index.html` / `app.js` / `style.css`，零构建（原生 ES module），通信只走 bridge（见 [`../agent-docs/views.md`](../agent-docs/views.md)）；AstrBot 对 `pages/` 仍兼容（上游优先 `views/`）。
 - 后端接口在 `main.py` 以 `api_` 前缀注册（`api_preview_options`、`api_preview_render`、`api_preview_apply`、`api_preview_style_export` / `api_preview_style_import`），路由必须带插件名前缀。
 - 取数、试渲染、应用配置与内存缓存由 `core/preview.py` 负责；样式包导出/导入由 `core/style_pack.py` 负责（复用 preview 的收敛链路，非法颜色/失效字体/不存在的背景图跳过并提示）。
 - 改静态资源后至少跑 `node --check pages/preview/app.js`，并在插件详情页做一次真实访问验证。

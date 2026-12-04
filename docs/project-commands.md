@@ -1,7 +1,7 @@
 # 指令与查询协议（本项目回填）
 
 > 本文件是 [`../AGENTS.md`](../AGENTS.md) 的项目细则页：指令注册模式、查询意图解析、引用回复协议、README 命令表与当前命令清单。
-> 通用注册写法见 [`code.md`](code.md)；数据流见 [`project.md`](project.md)。
+> 通用注册写法见 [`code.md`](../agent-docs/code.md)；数据流见 [`project.md`](project.md)。
 
 ---
 

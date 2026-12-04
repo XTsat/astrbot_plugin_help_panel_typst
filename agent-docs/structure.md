@@ -20,6 +20,9 @@
 | `.gitignore` | 可选 | Git 忽略规则 |
 | `.astrbot-plugin/` | 可选 | i18n 目录（`i18n/<locale>.json`） |
 | `views/` | 可选 | WebUI 视图（原生 JS + bridge，见 [`views.md`](views.md)） |
+| `agent-docs/` | ✅ | **模板细则页**（随模板复制而来，不是项目文档）；项目自己的额外文档另放 `docs/` |
+
+> **本项目回填**：模板细则页在 `agent-docs/`，本项目自有细则（装配/渲染/指令协议）在 `docs/`；WebUI 页面目录用 **`pages/preview/`**（为兼容 AstrBot < 4.29.2），不是模板默认的 `views/`。
 
 ## 项目结构
 
