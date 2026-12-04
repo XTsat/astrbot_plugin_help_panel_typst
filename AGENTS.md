@@ -15,7 +15,7 @@
 > - 历史 CHANGELOG（v0.4.3 及以前）沿用旧内联格式，**保持不动**（不为了统一而重写历史）。老版本折叠已启用，但当前 `CHANGELOG.md` 仍是 v0.3.2 口径的「`[Unreleased]` + 最近 **3** 段展开」；上游 v0.4.2 改为「最近 **5** 段展开 + `<summary>` 必带一句话重点」——**下次发版时按 5 段口径执行**，历史段不回溯补重点句，也不回溯补 `⚠️` 标记（当时未按该格式记录）。
 > - WebUI 页面目录用上游默认的 `views/preview/`（`pages/` 兼容目录已移除）：`views/` 只在 AstrBot ≥ 4.29.2 被识别，因此 `metadata.yaml` 的 `astrbot_version` 同步抬到 `>=4.29.2`（对更早核心属破坏性变更）——遇到本项目正文里 `astrbot_version` 下限与上游基线（≥ 4.14.7）的差异，以本条为准。显示名由 `metadata.yaml` 的 `views[].title` 钉住，i18n 只保留 `views.preview.*`。
 > - 渲染子进程池**即用即销**：`pool.shutdown(wait=False, cancel_futures=True)`，不用 `with`——超时/取消时阻塞等待子进程会卡住事件循环；`agent-docs/code.md` 的 `with ProcessPoolExecutor(...)` 写法在本项目不适用。
-> - 本项目当前**不调用大模型、不注册 `@filter.llm_tool`**：`agent-docs/llm.md` / `llm-tools.md` 已随模板带走（缺页 = 该规则静默失效），将来加这类能力时先读，并按其中的失败语义与权限硬规则执行。
+> - 大模型能力已接入（可选、默认关闭，配置在 `llm` 分组）：两个方向都在用——**插件调模型**（`core/llm.py` 的 `LLMService`，用于「查不到时让模型挑候选」与「详情页一句话摘要」）与**模型调插件**（`main.py` 里 4 个 `@filter.llm_tool`）。改这类能力前先读 [`agent-docs/llm.md`](agent-docs/llm.md) 与 [`agent-docs/llm-tools.md`](agent-docs/llm-tools.md)：失败一律降级不静默、工具名必须带 `hpt_` 前缀、工具 docstring 就是给模型的提示词（写错会让插件加载失败）。
 
 ---
 
@@ -59,7 +59,7 @@
 - **视图**：页面对后端只走 bridge，禁止裸 `fetch` / `new EventSource`（沙箱 iframe 里必然 401）；取不到 bridge 要有中文兜底提示。
 - **错误**：外部 IO 必须 try/except 并记录日志；禁止静默吞异常、禁止空 `except: pass`；配置值防御式校验统一走 `domain/config.py` 的 `_as_int` / `_as_float` / `_as_bool`，不要散写 `int()` / `bool()`。
 - **注释与 docstring**：注释只写 non-obvious reason；不保留被注释掉的旧代码、半成品 TODO、调试输出；**指令 docstring 就是帮助面板展示描述**，用中文一句话面向使用者书写。
-- **模型调用**（将来接模型时生效）：取 Provider 走「异步优先、同步回退」；`text_chat` 失败（超时 / 取不到模型 / 不支持图像）**禁止静默当作成功或放行**，必须显式报错或按配置降级；独立问答要隔离会话（`contexts=[]`）。细则见 [`agent-docs/llm.md`](agent-docs/llm.md)。
+- **模型调用**：取 Provider 走「异步优先、同步回退」；`text_chat` 失败（超时 / 取不到模型 / 不支持图像）**禁止静默当作成功或放行**，必须显式报错或按配置降级；独立问答要隔离会话（`contexts=[]`）。本项目全部模型调用集中在 `core/llm.py`，业务编排在 `core/assistant.py`，不要在别处另写一套取 Provider / 超时 / 缓存。细则见 [`agent-docs/llm.md`](agent-docs/llm.md)。
 
 命名、类型细节、注释、错误处理与降级、并发写法、回复消息、权限、指令注册示例、配置读取模式：见 [`agent-docs/code.md`](agent-docs/code.md)；本项目样式预览放在 `views/preview/`（原生 ES module + bridge，零构建），视图规范见 [`agent-docs/views.md`](agent-docs/views.md)；PR 描述另见 [`agent-docs/notes.md`](agent-docs/notes.md)。
 
@@ -71,7 +71,7 @@
 - **字体与插件下拉的 `options` 由运行时写入内存 Schema**（`FontManager.update_json_schema`），磁盘 `_conf_schema.json` 不被运行时改写；`git diff` 里出现 `options` 差异说明有人手改过，需要人工核对。
 - 新增配置项**三处同步**：`_conf_schema.json` + 代码读取 + README 配置表；默认值在 `DefaultCFG` 与 schema 的 `default` **两处**维护。影响布局/出图的新配置项必须加入 `InternalCFG.CACHE_SENSITIVE_CONFIGS`，否则缓存不会失效。
 - **用户数据只能落插件数据目录** `StarTools.get_data_dir()`（`data/plugin_data/astrbot_plugin_help_panel_typst/`）；**禁止写进插件自身目录**——更新/重装会覆盖插件目录，数据直接丢。配置写入走 `_save_config_patch`（只传本次改动的键）。
-- 让用户选模型用 `_special: "select_provider"`，**留空 = 当前会话的对话模型**；解析见 [`agent-docs/llm.md`](agent-docs/llm.md)（本项目尚未接入）。
+- 让用户选模型用 `_special: "select_provider"`，**留空 = 当前会话的对话模型**；解析见 [`agent-docs/llm.md`](agent-docs/llm.md)（本项目 `llm.provider_id` 已按此实现）。
 - 依赖新版才有的字段或能力时，必须在 `metadata.yaml` 的 `astrbot_version` 写下限——旧版对未知字段**静默忽略**，填了不生效且不报错。
 - **页面显示名**：独立插件页的侧边栏 / 悬停卡片 / 详情页标题只认 `metadata.yaml` 的 `views[].title`，**不声明就回落成页面目录名**；单为显示名（`title` / `description`）不必抬高 `astrbot_version`——旧版静默回落、页面与功能照常（本项目已因 `views/` 目录本身要求 `>=4.29.2`，不涉及这条豁免）。本项目已用 `views/preview/` 并在 `metadata.yaml` 声明了 `views`（`name` 必须等于目录名 `preview`），改动显示名时同步 `views[].title` 与 i18n 的 `views.preview.*`，细则见 [`agent-docs/metadata.md`](agent-docs/metadata.md)。
 - 配色、分类规则与持久化细节见 [`docs/project.md`](docs/project.md)；渲染契约与缓存机制见 [`docs/project-render.md`](docs/project-render.md)。
@@ -89,6 +89,8 @@
 | `/filters` | 任意 | 过滤器详情（别名 `/过滤器` `/过滤`），支持 `s <关键词>` |
 | `/typst font` | 管理员 | 扫描字体并自重载插件 |
 | `/typst warm` | 管理员 | 立即预热四个静态面板的缓存图 |
+
+> 另注册 4 个 **LLM 工具**（不是指令，只在开启「大模型能力」时激活）：`hpt_search` / `hpt_detail` / `hpt_panel` / `hpt_help`，见 [`docs/project-commands.md`](docs/project-commands.md)。
 
 本项目**只注册一个事件处理器**（`on_quote_reply` + `QuoteOrderFilter`），其触发条件、查询意图解析、编号快照与 `_panel_memo` 协议见 [`docs/project-commands.md`](docs/project-commands.md)。新增/修改指令时同步该页与 README 命令表。
 

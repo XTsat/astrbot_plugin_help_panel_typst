@@ -841,5 +841,48 @@
         }
       }
     }
+  },
+  "llm": {
+    "description": "大模型能力",
+    "type": "object",
+    "hint": "开启后，机器人可以用模型来查插件与指令（对话里的工具），插件名说不准时也能让模型猜；插件本身的面板与指令不依赖模型，关掉也不影响出图",
+    "items": {
+      "enabled": {
+        "description": "启用大模型能力",
+        "type": "bool",
+        "default": false,
+        "hint": "开启后模型可以在对话里直接查「哪个插件能做某事」「某插件有哪些指令」，也能把帮助面板图发出来；关闭时这些工具不会出现在模型的可选工具里"
+      },
+      "provider_id": {
+        "description": "使用哪个模型",
+        "type": "string",
+        "default": "",
+        "_special": "select_provider",
+        "hint": "留空 = 用当前会话的对话模型；必须支持函数调用（function calling），否则模型不会主动用这些工具"
+      },
+      "timeout": {
+        "description": "模型请求超时 (秒)",
+        "type": "float",
+        "slider": {
+          "min": 3,
+          "max": 120,
+          "step": 1
+        },
+        "default": 20.0,
+        "hint": "单次模型请求的等待上限，超时就按「没查到」处理，不让用户一直等"
+      },
+      "nl_fallback": {
+        "description": "查不到时让模型猜候选",
+        "type": "bool",
+        "default": true,
+        "hint": "插件名或关键词查不到时，让模型从已安装插件里挑最可能的候选；猜中一个就直接出详情，猜中多个只列候选清单，不会乱开无关插件"
+      },
+      "allow_send_panel": {
+        "description": "允许模型直接发面板图",
+        "type": "bool",
+        "default": false,
+        "hint": "开启后，用户说「发我一张菜单图」时模型可以直接发图（同一会话 30 秒内最多一次）；关闭时模型只会用文字回答，面板图仍需用户自己发指令"
+      }
+    }
   }
 }

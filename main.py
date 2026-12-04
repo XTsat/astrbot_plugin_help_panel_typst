@@ -39,15 +39,20 @@ from .core import (
     CommandAnalyzer,
     EventAnalyzer,
     FilterAnalyzer,
+    HelpAssistant,
+    LLMService,
     OrderSnapshotStore,
     PrewarmService,
+    RenderResult,
     PreviewError,
     PreviewService,
     StylePackError,
+    SummaryStore,
     TypstRenderer,
     compute_plugin_fingerprint,
     dump_style_pack,
     list_installed_plugins,
+    panel_mode_help,
 )
 
 
@@ -75,6 +80,27 @@ _STATIC_PANELS: dict[str, _StaticPanel] = {
         "filter", "flt_analyzer", "AstrBot 过滤器分析", "过滤器详情"
     ),
 }
+
+
+def _llm_tool(name: str) -> Callable[[Any], Any]:
+    """注册 LLM 函数的装饰器 (旧版 AstrBot 没有 llm_tool 时安全跳过)
+
+    旧版核心缺少 `filter.llm_tool` 时不能让 import 直接失败: 插件其余能力
+    (指令与出图) 与模型无关, 退化成一个普通方法即可。
+    """
+    register = getattr(filter, "llm_tool", None)
+    if not callable(register):
+        logger.info(f"[HelpTypst] 当前 AstrBot 不支持 LLM 工具, 已跳过 {name}")
+
+        def _noop(func: Any) -> Any:
+            return func
+
+        return _noop
+
+    def _decorator(func: Any) -> Any:
+        return register(name)(func)
+
+    return _decorator
 
 
 def _plain_text(event: AstrMessageEvent) -> str:
@@ -203,6 +229,23 @@ class HelpTypst(Star):
         self.evt_analyzer = EventAnalyzer(context, self.plugin_config)
         self.flt_analyzer = FilterAnalyzer(context, self.plugin_config)
 
+        # 5.1 大模型能力: 只有工具与自然语言兜底用到, 关闭时整条链路不触发
+        self.llm = LLMService(context, self.plugin_config)
+        self.summaries = SummaryStore(self.data_dir)
+        self.assistant = HelpAssistant(
+            cfg=self.plugin_config,
+            llm=self.llm,
+            summaries=self.summaries,
+            analyzers={
+                "command": self.cmd_analyzer,
+                "command_detail": self.cmd_analyzer,
+                "event": self.evt_analyzer,
+                "filter": self.flt_analyzer,
+            },
+        )
+        # 会话 → 上次由模型发面板图的时间: 群里刷屏很难看, 加一道冷却
+        self._llm_panel_sent: dict[str, float] = {}
+
         self.prefixes: list[str] = []
 
         # /typst font 触发的自重载: terminate 跳过重复字体扫描 (新实例 initialize 会再扫)
@@ -302,7 +345,30 @@ class HelpTypst(Star):
         await asyncio.to_thread(self._auto_close_rescan_flag)
         # 放在资源刷新之后: 预热要用最新的字体列表与配置, 否则第一批图按旧配置编
         self.prewarm.start()
+        await self._sync_llm_tools()
         logger.info("[HelpTypst] 初始化完成")
+
+    async def _sync_llm_tools(self) -> None:
+        """按配置启用/停用本插件注册的 LLM 工具
+
+        工具在类定义时就已注册, 这里只切换激活状态: 关掉时模型看不到它们,
+        不会为一个用不上的能力白占上下文。
+        """
+        handler_name = (
+            "activate_llm_tool_async"
+            if self.plugin_config.llm.enabled
+            else "deactivate_llm_tool_async"
+        )
+        handler = getattr(self.context, handler_name, None)
+        if not callable(handler):
+            logger.info("[HelpTypst] 当前 AstrBot 不支持 LLM 工具开关, 已跳过同步")
+            return
+        for name in InternalCFG.LLM_TOOL_NAMES:
+            try:
+                await handler(name)
+            except Exception as e:
+                # 单个工具切换失败不影响插件其余能力
+                logger.warning(f"[HelpTypst] 同步 LLM 工具 {name} 状态失败: {e}")
 
     def _auto_close_rescan_flag(self):
         """「重新扫描字体」一次性开关: 勾选保存后自动关闭
@@ -602,6 +668,38 @@ class HelpTypst(Star):
             return None
         return mode
 
+    async def _render_panel(
+        self,
+        mode: str,
+        query: Query,
+        *,
+        persona_name: str,
+        order_lookup: Callable[[int], str | None] | None = None,
+        summary: str | None = None,
+    ) -> tuple[RenderResult | None, str]:
+        """按意图构造数据流并渲染一次 (指令入口与 LLM 工具共用)"""
+        panel = _STATIC_PANELS[mode]
+        analyzer: BaseAnalyzer = getattr(self, panel.analyzer_attr)
+        data_pipeline = self._make_data_pipeline(
+            analyzer=analyzer,
+            title=panel.title,
+            mode=mode,
+            query=query,
+            layout=self.layout,
+            font_order=self.plugin_config.appearance.get_active_font_order(),
+            persona_name=persona_name,
+            order_lookup=order_lookup,
+            summary=summary,
+        )
+        # 详情页必须走临时路径: 它的布局与全量面板不同, 落到静态缓存名上会把
+        # cache_menu_* 覆盖成详情图, 下一次 /helps 就拿不到真正的面板
+        return await self.renderer.render(
+            data_pipeline,
+            mode,
+            query.search_keyword,
+            force_temp=query.is_detail,
+        )
+
     async def _handle_request(
         self,
         event: AstrMessageEvent,
@@ -610,8 +708,6 @@ class HelpTypst(Star):
         order_lookup: Callable[[int], str | None] | None = None,
     ) -> AsyncGenerator[MessageEventResult, None]:
         """通用请求处理逻辑 (分析器与标题统一取自 _STATIC_PANELS)"""
-        panel = _STATIC_PANELS[mode]
-        analyzer: BaseAnalyzer = getattr(self, panel.analyzer_attr)
         wait_msg_id = None
         search_keyword = query.search_keyword
 
@@ -626,27 +722,39 @@ class HelpTypst(Star):
 
         # 提前获取人格名称 (async), 供数据流注入 (空串则第三列不渲染)
         persona_name = await self._get_persona_name()
-        data_pipeline = self._make_data_pipeline(
-            analyzer=analyzer,
-            title=panel.title,
-            mode=mode,
-            query=query,
-            layout=self.layout,
-            font_order=self.plugin_config.appearance.get_active_font_order(),
-            persona_name=persona_name,
-            order_lookup=order_lookup,
-        )
+        summary = await self._detail_summary(mode, query, order_lookup)
 
         # 2. 执行渲染
-        # 详情页必须走临时路径: 它的布局与全量面板不同, 落到静态缓存名上会把
-        # cache_menu_* 覆盖成详情图, 下一次 /helps 就拿不到真正的面板
         is_static = query.intent is QueryIntent.FULL
-        result, error = await self.renderer.render(
-            data_pipeline,
+        result, error = await self._render_panel(
             mode,
-            search_keyword,
-            force_temp=query.is_detail,
+            query,
+            persona_name=persona_name,
+            order_lookup=order_lookup,
+            summary=summary,
         )
+
+        # 2.1 查不到时让模型猜一次 (自然语言兜底): 猜中单个就直接出详情页,
+        # 猜中多个只回候选清单——猜错插件比查不到更糟
+        if result is None and error == RenderFailure.EMPTY:
+            alt_query, alt_text = await self._llm_empty_fallback(mode, query)
+            if alt_query is not None:
+                query = alt_query
+                search_keyword = query.search_keyword
+                summary = await self._detail_summary(mode, query, order_lookup)
+                result, error = await self._render_panel(
+                    mode,
+                    query,
+                    persona_name=persona_name,
+                    order_lookup=order_lookup,
+                    summary=summary,
+                )
+            elif alt_text:
+                yield event.plain_result(alt_text)
+                if wait_msg_id:
+                    await self._recall_wait(event, wait_msg_id)
+                return
+
         if result is not None and is_static:
             # 走静态缓存的请求顺带核对一次插件条目: 别的机器刚装/停用了插件时,
             # 这次请求就是最早的信号, 不必干等下一次轮询
@@ -675,12 +783,94 @@ class HelpTypst(Star):
                 else:
                     yield event.plain_result(error)
         finally:
-            if wait_msg_id:
-                try:
-                    await self.msg.recall(event, wait_msg_id)
-                except Exception as e:
-                    # 撤回失败不影响已发出的结果
-                    logger.debug(f"[HelpTypst] 撤回等待提示失败: {e}")
+            await self._recall_wait(event, wait_msg_id)
+
+    async def _recall_wait(
+        self, event: AstrMessageEvent, wait_msg_id: int | str | None
+    ) -> None:
+        """撤回等待提示 (失败不影响已发出的结果)"""
+        if not wait_msg_id:
+            return
+        try:
+            await self.msg.recall(event, wait_msg_id)
+        except Exception as e:
+            logger.debug(f"[HelpTypst] 撤回等待提示失败: {e}")
+
+    def _resolve_detail_plugin(
+        self,
+        mode: str,
+        query: Query,
+        order_lookup: Callable[[int], str | None] | None,
+    ) -> PluginMetadata | None:
+        """详情意图 → 单个插件 (数据流之外的提前取值, 供生成摘要用)"""
+        panel = _STATIC_PANELS[mode]
+        analyzer: BaseAnalyzer = getattr(self, panel.analyzer_attr)
+        if query.intent is QueryIntent.DETAIL_NAME:
+            found = analyzer.get_plugin_by_name(query.value or "")
+            return found[0] if found else None
+        order_text = query.value or ""
+        if not order_text.isdigit():
+            return None
+        order = int(order_text)
+        snapshot = order_lookup(order) if order_lookup else None
+        found = (
+            analyzer.get_plugin_by_name(snapshot)
+            if snapshot
+            else analyzer.get_plugin_by_order(order)
+        )
+        return found[0] if found else None
+
+    async def _detail_summary(
+        self,
+        mode: str,
+        query: Query,
+        order_lookup: Callable[[int], str | None] | None,
+    ) -> str | None:
+        """详情页的模型一句话摘要 (关闭模型 / 简介已写清 / 请求失败时一律 None)"""
+        if not query.is_detail or not self.plugin_config.llm.enabled:
+            return None
+        try:
+            plugin = await asyncio.to_thread(
+                self._resolve_detail_plugin, mode, query, order_lookup
+            )
+            if plugin is None:
+                return None
+            return await self.assistant.summary(plugin)
+        except Exception as e:
+            # 摘要只是锦上添花: 失败就按原作者简介出图, 但不能静默吞掉异常
+            logger.warning(f"[HelpTypst] 生成插件摘要失败: {e}")
+            return None
+
+    async def _llm_empty_fallback(
+        self, mode: str, query: Query
+    ) -> tuple[Query | None, str | None]:
+        """查不到结果时的自然语言兜底
+
+        返回 (改写后的查询, 纯文本回复):
+        - 改写后有查询 → 调用方重渲染一次;
+        - 只有文本 → 直接回候选清单 (猜错插件比查不到更糟, 多个候选不硬猜);
+        - 都为 None → 保持原来的「未找到」提示。
+        """
+        cfg = self.plugin_config.llm
+        if not (cfg.enabled and cfg.nl_fallback):
+            return None, None
+        if query.intent is not QueryIntent.DETAIL_NAME and (
+            query.intent is not QueryIntent.SEARCH or not query.value
+        ):
+            return None, None
+
+        question = query.value or ""
+        candidates = await self.assistant.pick_plugins(question)
+        if not candidates:
+            return None, None
+        if len(candidates) == 1:
+            return Query(QueryIntent.DETAIL_NAME, candidates[0].name), None
+
+        lines = [f"没有精确匹配「{question}」，按意思可能是这几个："]
+        for plugin in candidates[:3]:
+            label = plugin.display_name or plugin.name
+            lines.append(f"- {label}（/helps {plugin.order} 或 /helps @{plugin.name}）")
+        return None, "\n".join(lines)
 
     def _make_data_pipeline(
         self,
@@ -694,6 +884,7 @@ class HelpTypst(Star):
         persona_name: str,
         order_lookup: Callable[[int], str | None] | None = None,
         record_orders: bool = False,
+        summary: str | None = None,
     ) -> Callable[[Path], int]:
         """构造「分析 → 布局 JSON」数据流
 
@@ -704,6 +895,8 @@ class HelpTypst(Star):
         为 None 或查不到时按当前面板的编号解析。
         record_orders: 全量面板出图后记录「编号 → 插件名」快照。只有正式出图要记,
         预览页用临时样式渲染, 记下来会把快照带偏。
+        summary: 详情页的模型一句话摘要; 只在插件自带的简介缺失或过短时补位,
+        已写清楚的简介不覆盖 (模型摘要通常不如作者自己的描述准确)。
         """
 
         def _resolve_detail(target: Query) -> list[PluginMetadata]:
@@ -737,6 +930,11 @@ class HelpTypst(Star):
                 # 编号/插件名定位 → 单插件详情页
                 display_title = plugins[0].display_name or plugins[0].name
                 layout_mode = "plugin_detail"
+                if (
+                    summary
+                    and len(plugins[0].desc.strip()) < InternalCFG.LLM_SUMMARY_MIN_DESC
+                ):
+                    plugins[0].desc = summary
                 # 附加该插件的事件监听器 (含命令式监听); 失败只丢监听区, 不让整页失败
                 try:
                     plugins[
@@ -1297,6 +1495,105 @@ class HelpTypst(Star):
         """显示过滤器详情"""
         async for r in self._dispatch_query(event, "filter", parse_query(query)):
             yield r
+
+    # ---- LLM 工具 (模型调插件; 只读, 由模型决定何时调用) ----
+
+    @_llm_tool(InternalCFG.LLM_TOOL_SEARCH)
+    async def llm_tool_search(
+        self, event: AstrMessageEvent, keyword: str, scope: str = "command"
+    ) -> str:
+        """按关键词搜索 AstrBot 已安装插件提供的指令、事件监听与过滤器。
+
+        当用户想知道「有没有某个功能的插件」「哪条指令能做某件事」「叫什么名字」，
+        或你不确定插件名时调用。关键词用用户原话里的核心词，不要自己编插件名；
+        字面搜不到时本工具会自动再按语义挑候选。只想看某个插件的全部指令时用 hpt_detail，
+        用户明确要「一张面板图」时用 hpt_panel。
+
+        Args:
+            keyword(string): 搜索关键词，例如「天气」「定时」「备份」
+            scope(string): 搜索范围，command=指令（默认）、event=事件监听、filter=过滤器
+        """
+        if not self.plugin_config.llm.enabled:
+            return "[未启用] 插件的大模型能力没有开启，请在插件设置里打开后重试。"
+        text = (keyword or "").strip()
+        if not text:
+            return "请给出要搜索的关键词，例如「天气」。"
+        try:
+            return await self.assistant.search(
+                text, (scope or "command").strip().lower()
+            )
+        except Exception as e:
+            logger.error(f"[HelpTypst] 搜索工具执行失败: {e}", exc_info=True)
+            return f"[搜索失败] {e}"
+
+    @_llm_tool(InternalCFG.LLM_TOOL_DETAIL)
+    async def llm_tool_detail(self, event: AstrMessageEvent, plugin: str) -> str:
+        """查看某个已安装插件的详情：作者、版本、简介与它提供的全部指令。
+
+        当用户问「XX 插件怎么用」「XX 有哪些指令」，或你已从搜索结果里拿到插件名/编号时调用。
+        plugin 可填插件 ID、展示名或面板编号；用户只是描述「那个能发图的插件」时也可以直接传原话。
+
+        Args:
+            plugin(string): 插件 ID、插件显示名或面板编号
+        """
+        if not self.plugin_config.llm.enabled:
+            return "[未启用] 插件的大模型能力没有开启，请在插件设置里打开后重试。"
+        try:
+            return await self.assistant.detail((plugin or "").strip())
+        except Exception as e:
+            logger.error(f"[HelpTypst] 详情工具执行失败: {e}", exc_info=True)
+            return f"[查询失败] {e}"
+
+    @_llm_tool(InternalCFG.LLM_TOOL_PANEL)
+    async def llm_tool_panel(
+        self, event: AstrMessageEvent, mode: str = "command"
+    ) -> AsyncGenerator[str | MessageEventResult, None]:
+        """把一张帮助面板图片直接发到当前会话。
+
+        只在用户明确说「发我一张帮助面板图 / 菜单图」时调用；只想知道某个插件或关键词
+        的答案时用 hpt_search / hpt_detail，不要为此发图。管理员可在插件设置里关闭本能力。
+
+        Args:
+            mode(string): 面板类型：command=指令菜单（默认）、command_detail=详细指令、event=事件监听、filter=过滤器
+        """
+        if not self.plugin_config.llm.enabled:
+            yield "[未启用] 插件的大模型能力没有开启，请在插件设置里打开后重试。"
+            return
+        if not self.plugin_config.llm.allow_send_panel:
+            yield "管理员关闭了「让模型直接发面板图」，请让用户自己发 /helps 查看。"
+            return
+        panel_mode = (mode or "command").strip().lower()
+        if panel_mode not in _STATIC_PANELS:
+            yield f"未知的面板类型「{mode}」。{panel_mode_help()}"
+            return
+        umo = event.unified_msg_origin or ""
+        now = time.monotonic()
+        if now - self._llm_panel_sent.get(umo, 0.0) < InternalCFG.LLM_PANEL_COOLDOWN:
+            yield "刚刚才发过面板图，请稍后再试。"
+            return
+        # 冷却表与会话数同级: 长期运行不能无限增长
+        if len(self._llm_panel_sent) >= InternalCFG.PANEL_MEMO_MAX_SESSIONS:
+            self._llm_panel_sent.clear()
+        self._llm_panel_sent[umo] = now
+        async for result in self._handle_request(event, panel_mode, FULL_QUERY):
+            yield result
+
+    @_llm_tool(InternalCFG.LLM_TOOL_HELP)
+    async def llm_tool_help(self, event: AstrMessageEvent) -> str:
+        """列出本插件提供给模型的查询能力与说法示例。
+
+        当你不确定该用哪个工具，或用户问「这个帮助插件能做什么」时调用。
+        """
+        return (
+            "本插件提供三个查询工具（都是只读，不会改动任何配置；加上本说明共四个）：\n"
+            "1. hpt_search(keyword, scope)：按关键词搜插件与指令；scope 可选 command/event/filter。\n"
+            '   例：用户问「有没有能定时发消息的插件」→ hpt_search("定时")。\n'
+            "2. hpt_detail(plugin)：看某个插件的作者、版本、简介与全部指令；plugin 可填插件名或编号。\n"
+            '   例：用户问「备份插件怎么用」→ 先 hpt_search("备份") 再 hpt_detail(拿到的插件名)。\n'
+            "3. hpt_panel(mode)：把帮助面板图直接发到当前会话；只在用户明确要图片时用。\n"
+            '   例：用户说「发我一份指令菜单」→ hpt_panel("command")。\n'
+            "用户手工指令：/helps、/helpss、/events、/filters，支持 s <关键词> 与 @插件名。"
+        )
 
     @filter.custom_filter(QuoteOrderFilter)
     async def on_quote_reply(

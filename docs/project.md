@@ -44,6 +44,9 @@ core/                # [核心业务层] 纯 Python 逻辑
   renderer.py        #   TypstRenderer：路径策略、缓存、背景图解析、子进程调度
   worker.py          #   RenderTask + execute_render_task（typst.compile，即用即销）
   preview.py         #   PreviewService：样式预览页的取数、试渲染、应用配置与内存缓存
+  llm.py             #   LLMService（取 Provider / 单次问答 / 内容哈希缓存）+ SummaryStore（摘要落盘）
+  llm_text.py        #   提示词与「给模型看的文本」（候选清单 / 搜索结果 / 详情 / 摘要清洗）
+  assistant.py       #   HelpAssistant：搜索、详情、自然语言兜底、摘要的业务编排
   style_pack.py      #   样式包导出/导入（一个 JSON = 主题 + 分类规则 + 版式），复用 preview 的收敛链路
   prewarm.py         #   PrewarmService：启动后与插件条目变化时的静态缓存预热（后台任务 + 指纹比对）
   order_index.py     #   OrderSnapshotStore：「编号 → 插件名」快照（引用回复按发图那一刻的编号解析）
@@ -67,6 +70,7 @@ backgrounds/  # 缺省背景图目录；安装时自动导入 resources/images �
 cache_menu_{command,command_detail,event,filter}.json/.png/.webp(_partN)   # 静态缓存
 temp_<uuid>.json/.png/.webp(_partN)                                        # 搜索/详情临时文件
 order_index.json                                                           # 各静态面板最近一次的「编号 → 插件名」快照
+llm_summary.json                                                           # 插件一句话摘要缓存 (仅开启大模型能力时生成)
 ```
 
 - 插件初始化时：扫描字体、同步内存 Schema（字体/预设/屏蔽插件下拉）、清洗非法字体选项、导入内置背景图。
@@ -102,7 +106,9 @@ order_index.json                                                           # 各
             └─ 只有全量面板 → cache_menu_* 静态路径（命中/未命中判定见 project-render.md）
 ```
 
-**布局模式与缓存模式是两回事**：`plugin_detail` 是「编号 / 插件名」详情页的布局模式，走临时路径、不进静态缓存；静态缓存只对应 `command` / `command_detail` / `event` / `filter` 四种。
+**大模型分支（可选，默认关闭）**：`query` 为空结果时先走 `_llm_empty_fallback`——插件名/关键词查不到才额外请求一次模型，由它从插件目录里挑候选；挑中一个就改写成详情查询重渲染，挑中多个只回候选清单（猜错插件比查不到更糟）。详情页还会在插件简介缺失或过短时用 `assistant.summary()` 补一句模型摘要，结果按 `插件名 + 内容指纹` 落到 `llm_summary.json`，插件没变就不重复请求。模型调用全部走 `core/llm.py` 的 `LLMService`：`contexts=[]` 会话隔离、`asyncio.wait_for` 收口超时、同输入命中内容哈希缓存（失败不缓存）、失败只降级不静默。
+
+****布局模式与缓存模式是两回事**：`plugin_detail` 是「编号 / 插件名」详情页的布局模式，走临时路径、不进静态缓存；静态缓存只对应 `command` / `command_detail` / `event` / `filter` 四种。
 
 **详情必须传 `force_temp=True`**：详情页没有搜索词，若按「关键词为空 = 静态」处理，渲染器会把 `cache_menu_*` 覆盖成详情图，下一次打开面板拿到的就是上一个插件的详情。判断依据只能是意图（`Query.intent`），不要退回「query 是否为空」。
 

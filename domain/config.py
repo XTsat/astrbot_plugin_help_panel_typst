@@ -657,6 +657,50 @@ def _load_category(raw_config: AstrBotConfig) -> CategoryConfig:
 
 
 @dataclass
+class LLMConfig:
+    """大模型能力配置 (工具 / 自然语言兜底)
+
+    默认关闭: 插件本体 (指令 + 出图) 不依赖模型, 只有「让模型调工具」或
+    「让模型猜用户想要哪个插件」这两件事才需要它。
+    """
+
+    enabled: bool
+    # 留空 = 用当前会话的对话模型
+    provider_id: str
+    timeout: float
+    # 插件名/关键词查不到时, 让模型从插件目录里挑候选
+    nl_fallback: bool
+    # 模型把面板图直接发到当前会话 (群里刷屏风险, 默认关闭)
+    allow_send_panel: bool
+
+
+def _load_llm(raw_config: AstrBotConfig) -> LLMConfig:
+    """解析大模型能力配置: 缺项回落 DefaultCFG, 超时按滑杆范围夹紧"""
+    raw_llm = raw_config.get("llm")
+    if not isinstance(raw_llm, dict):
+        raw_llm = {}
+
+    provider_id = raw_llm.get("provider_id")
+    if not isinstance(provider_id, str):
+        provider_id = DefaultCFG.LLM_PROVIDER_ID
+
+    return LLMConfig(
+        enabled=_as_bool(raw_llm.get("enabled"), DefaultCFG.LLM_ENABLED),
+        provider_id=provider_id.strip(),
+        timeout=_as_float(
+            raw_llm.get("timeout"),
+            DefaultCFG.LLM_TIMEOUT,
+            DefaultCFG.MIN_LLM_TIMEOUT,
+            DefaultCFG.MAX_LLM_TIMEOUT,
+        ),
+        nl_fallback=_as_bool(raw_llm.get("nl_fallback"), DefaultCFG.LLM_NL_FALLBACK),
+        allow_send_panel=_as_bool(
+            raw_llm.get("allow_send_panel"), DefaultCFG.LLM_ALLOW_SEND_PANEL
+        ),
+    )
+
+
+@dataclass
 class TypstPluginConfig:
     """插件全局配置聚合根"""
 
@@ -676,6 +720,7 @@ class TypstPluginConfig:
     rendering: RenderingConfig
     appearance: AppearanceConfig
     category: CategoryConfig
+    llm: LLMConfig
 
     @property
     def effective_ignored_plugins(self) -> set[str]:
@@ -708,6 +753,7 @@ class TypstPluginConfig:
         render_cfg = _load_rendering(raw_config)
         appearance_cfg = _load_appearance(raw_config)
         category_cfg = _load_category(raw_config)
+        llm_cfg = _load_llm(raw_config)
         # 路径项统一收敛: 展开 ~, 非字符串回落默认值 (渲染侧会对这些值直接 strip/stat)
         custom_font_path = _as_path(
             raw_config.get("custom_font_path"), DefaultCFG.CUSTOM_FONT_PATH
@@ -740,4 +786,5 @@ class TypstPluginConfig:
             rendering=render_cfg,
             appearance=appearance_cfg,
             category=category_cfg,
+            llm=llm_cfg,
         )

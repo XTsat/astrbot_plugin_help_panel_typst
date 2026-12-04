@@ -32,6 +32,24 @@ async def cmd_scan_fonts(self, event: AstrMessageEvent) -> ...:
 - 本项目**只注册一个事件处理器**：`on_quote_reply` + `QuoteOrderFilter`，用于「引用面板图 + 只回一个数字」的快捷详情。过滤器必须保持严格：**引用的是机器人自己的图片消息** + 本次消息只含一个 1~4 位数字，三者缺一不可（见 `QuoteOrderFilter` 的 docstring）。只判断「有引用段」会截胡引用别人消息、引用别人图片、引用机器人文字提示等各种正常对话。除此之外不监听其它事件；新增监听器需在此处与命令清单同步说明。
 - 面板图是**纯图片**（`chain_result` 只带 `Image`），且发图时拿不到自己消息的 id（`send()` 返回 `None`），因此**无法比对被引用的到底是哪一张图**。`_panel_memo` 按 `unified_msg_origin` 记住「本会话最近发出的面板模式」（TTL 由配置 `quote_reply_ttl` 驱动、0 表示不限制；上限 `PANEL_MEMO_MAX_SESSIONS`），`on_quote_reply` **必须有这条记录才响应**，否则引用机器人发的任意图片（别的插件的图表、表情包）再回数字都会被当成面板编号解析。不要加「没有记录就默认 command」的兜底。
 - 编号快照：全量面板出图后由 `core/order_index.py` 记录「编号 → 插件名」，引用回复按**发图那一刻**的快照解析，避免面板更新后编号错位。
+- 自然语言兜底：意图是「按名字看详情」或「关键词搜索」且**渲染结果为空**时，才额外请求一次模型从插件目录里挑候选；挑中一个改写 `Query(DETAIL_NAME, 插件ID)` 重渲染，挑中多个只回候选清单。编号查询与全量面板不参与兜底（数字不是自然语言）。
+
+## LLM 工具（模型调插件，不是指令）
+
+除指令外，插件还注册了 4 个 function-calling 工具（`@filter.llm_tool`，类定义时注册，`initialize` 按配置 `activate/deactivate`）：
+
+| 工具 | 作用 | 说明 |
+|---|---|---|
+| `hpt_search(keyword, scope)` | 搜插件与指令 | `scope` 取 `command` / `event` / `filter`；字面搜不到且开启兜底时，再按语义挑候选 |
+| `hpt_detail(plugin)` | 插件详情文本 | 支持插件 ID、展示名与面板编号；名字查不到时走同一套自然语言兜底 |
+| `hpt_panel(mode)` | 直接发面板图 | 需 `llm.allow_send_panel`，同一会话 30 秒冷却 |
+| `hpt_help()` | 能力清单 | 给模型看的口语示例，避免它猜该用哪个工具 |
+
+- **命名必须带前缀**（`hpt_`）：工具名进程内全局唯一，重名会静默覆盖别的插件的工具。
+- **docstring 就是提示词**：首段写「什么时候调、什么时候别调」，`Args:` 每项按 `参数名(string): 说明` 写；类型缺失或不在 `string/number/object/array/boolean` 内会让插件**加载失败**。
+- **命令的权限过滤器不作用于工具**：本插件工具全是只读（唯一的「发图」由 `allow_send_panel` 单独把关），不涉及写操作判权；将来加写操作工具必须在函数体内 `event.is_admin()`。
+- **失败返回明确文本**：`[未启用] …` / `查询失败 …`，不抛异常、不返回空串。
+- 工具与指令共用同一套业务函数（`core/assistant.py`），不要在工具里再触发同名指令。
 
 ## README 命令表格式
 

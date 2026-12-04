@@ -446,6 +446,37 @@ class InternalCFG:
     # TTL 由配置 quote_reply_ttl(分钟) 驱动, 这里只保留会话数上限。
     PANEL_MEMO_MAX_SESSIONS: int = 128
 
+    # ---- 大模型能力 (core/llm.py) ----
+    # LLM 工具名: 进程内全局唯一, 必须带插件前缀, 否则会覆盖别的插件的同名工具
+    LLM_TOOL_SEARCH: str = "hpt_search"
+    LLM_TOOL_DETAIL: str = "hpt_detail"
+    LLM_TOOL_PANEL: str = "hpt_panel"
+    LLM_TOOL_HELP: str = "hpt_help"
+    LLM_TOOL_NAMES: tuple[str, ...] = (
+        LLM_TOOL_SEARCH,
+        LLM_TOOL_DETAIL,
+        LLM_TOOL_PANEL,
+        LLM_TOOL_HELP,
+    )
+    # 同一输入 TTL 内命中缓存就不再请求模型 (计费保护); 失败结论不进缓存
+    LLM_CACHE_TTL: float = 3600.0
+    LLM_CACHE_MAX_ENTRIES: int = 256
+    # 提示词里塞给模型的插件目录规模上限: 只够模型认出名字, 不带完整指令树
+    LLM_CATALOG_MAX_PLUGINS: int = 200
+    LLM_CATALOG_DESC_LIMIT: int = 40
+    # 工具返回给模型的文本上限 (返回内容会进上下文, 太长会挤掉对话)
+    LLM_RESULT_MAX_CHARS: int = 1800
+    LLM_RESULT_MAX_COMMANDS: int = 24
+    LLM_RESULT_MAX_PLUGINS: int = 8
+    # 摘要长度: 面板详情页按一句话排版, 太长会被折成多行
+    LLM_SUMMARY_MAX_CHARS: int = 40
+    # 只有短于该长度的插件简介才用模型摘要补位: 作者写清楚的简介比模型猜的准
+    LLM_SUMMARY_MIN_DESC: int = 24
+    # 面板图发送冷却 (秒): 模型可能在一次对话里反复发图, 群里刷屏很难看
+    LLM_PANEL_COOLDOWN: float = 30.0
+    # 模型原文只进 debug 日志, 且截断; 完整提示词与图片内容一律不打
+    LLM_LOG_TEXT_LIMIT: int = 120
+
     # 分类 (指令模式 /helps) 相关
     # 兜底分类名: 配置缺失/异常时的最终保底 (正常运行时使用 DefaultCFG.DEFAULT_CATEGORY_FALLBACK,
     # 用户可在设置面板通过 category.fallback 自定义, 详见 domain/config.py 的 CategoryConfig)
@@ -544,6 +575,19 @@ class DefaultCFG:
     # libc 内部 segfault (表现为 BrokenProcessPool)。开启后改用 spawn 重新初始化解释器,
     # 代价是每次编译多几十毫秒启动开销
     COMPILE_USE_SPAWN: bool = False
+
+    # 1.3 大模型能力: 不填模型也能正常用 (工具全部降级为普通回复, 指令与出图不受影响)
+    LLM_ENABLED: bool = False
+    # 留空 = 用当前会话的对话模型
+    LLM_PROVIDER_ID: str = ""
+    # 单次模型请求超时 (秒): 取不到结果就降级, 不能让用户干等
+    LLM_TIMEOUT: float = 20.0
+    MIN_LLM_TIMEOUT: float = 3.0
+    MAX_LLM_TIMEOUT: float = 120.0
+    # 自然语言兜底: 插件名/关键词查不到时, 让模型从插件目录里挑候选
+    LLM_NL_FALLBACK: bool = True
+    # 模型把面板图直接发到当前会话 (群里刷屏风险, 默认关闭)
+    LLM_ALLOW_SEND_PANEL: bool = False
 
     # 1.2 配置值收敛区间 (防御手工改坏的配置; 与设置面板 slider 范围对齐)
     MIN_PPI: float = 72.0

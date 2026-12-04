@@ -6,6 +6,7 @@ from .config import (
     AppearanceConfig,
     CategoryRule,
     CategoryConfig,
+    LLMConfig,
     TypstPluginConfig,
     is_dark_hex,
 )
@@ -22,6 +23,7 @@ __all__ = [
     "AppearanceConfig",
     "CategoryRule",
     "CategoryConfig",
+    "LLMConfig",
     "TypstPluginConfig",
     "is_dark_hex",
 ]
