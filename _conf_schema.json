@@ -38,6 +38,18 @@
     ],
     "hint": "每行一个插件名，用于屏蔽未安装或旧名字的插件；与上面的勾选项合并生效"
   },
+  "hide_disabled_in_help": {
+    "description": "帮助面板隐藏已关闭插件",
+    "type": "bool",
+    "default": false,
+    "hint": "默认关闭：在 AstrBot 里关闭的插件仍会出现在 /helps 与 /helpss 中（灰色显示，方便看出哪些插件被关掉）。开启后这些插件不再出现在帮助面板，编号也随之顺延"
+  },
+  "hide_disabled_in_events": {
+    "description": "事件 / 过滤器面板隐藏已关闭插件",
+    "type": "bool",
+    "default": true,
+    "hint": "默认开启：/events 与 /filters 不列出已关闭插件的监听与过滤器。关闭后照常列出，并在描述末尾标注「插件已关闭」"
+  },
   "custom_font_path": {
     "description": "自定义字体目录",
     "type": "string",

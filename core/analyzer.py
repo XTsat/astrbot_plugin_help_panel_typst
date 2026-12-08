@@ -583,6 +583,10 @@ class CommandAnalyzer(BaseAnalyzer):
             if safe_name in self.cfg.effective_ignored_plugins:
                 continue
 
+            # 已关闭插件: 默认灰化展示, 开了「隐藏」开关后与黑名单同样跳过
+            if disabled and self.cfg.hide_disabled_in_help:
+                continue
+
             # --- 构建指令树 (即使无指令也展示插件卡片) ---
             try:
                 nodes: list[RenderNode] = []
@@ -928,7 +932,7 @@ class EventAnalyzer(BaseAnalyzer):
             info = self._get_safe_plugin_info(plugin)
             if info["name"] in self.cfg.effective_ignored_plugins:
                 continue  # 黑名单
-            if not plugin.activated:
+            if not plugin.activated and self.cfg.hide_disabled_in_events:
                 continue
 
             event_groups[handler.event_type].append(handler)
@@ -962,6 +966,9 @@ class EventAnalyzer(BaseAnalyzer):
                     else:
                         full_desc = raw_desc
 
+                # 已关闭插件的挂载点: 通过 disabled 让模板灰化, 与 /helps 的插件行同口径
+                row_disabled = plugin is not None and not plugin.activated
+
                 prio = h.extras_configs.get("priority", 0)
                 nodes.append(
                     RenderNode(
@@ -970,6 +977,7 @@ class EventAnalyzer(BaseAnalyzer):
                         is_group=False,
                         tag="event_listener",
                         priority=prio,
+                        disabled=row_disabled,
                     )
                 )
 
@@ -1070,7 +1078,7 @@ class FilterAnalyzer(BaseAnalyzer):
             p_info = self._get_safe_plugin_info(plugin)
             if p_info["name"] in self.cfg.effective_ignored_plugins:
                 continue  # 黑名单
-            if not plugin.activated:
+            if not plugin.activated and self.cfg.hide_disabled_in_events:
                 continue
 
             if not handler.event_filters:
@@ -1103,6 +1111,8 @@ class FilterAnalyzer(BaseAnalyzer):
                 )
                 p_name = p_info["name"]
                 p_display = p_info["display_name"]
+                # 整个容器属于同一个插件: 容器与正则行一起灰化
+                row_disabled = plugin is not None and not plugin.activated
 
                 sorted_items = sorted(items, key=lambda x: x[0])
 
@@ -1123,6 +1133,7 @@ class FilterAnalyzer(BaseAnalyzer):
                             desc=full_desc,
                             is_group=False,
                             tag="regex_pattern",
+                            disabled=row_disabled,
                         )
                     )
 
@@ -1135,6 +1146,7 @@ class FilterAnalyzer(BaseAnalyzer):
                         desc=container_desc,
                         is_group=True,
                         tag="plugin_container",
+                        disabled=row_disabled,
                         children=children,
                     )
                 )
@@ -1217,6 +1229,7 @@ class FilterAnalyzer(BaseAnalyzer):
                         is_group=False,
                         tag="event_listener",
                         priority=prio,
+                        disabled=plugin is not None and not plugin.activated,
                     )
                 )
 

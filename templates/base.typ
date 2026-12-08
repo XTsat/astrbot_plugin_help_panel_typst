@@ -239,10 +239,13 @@
 }
 
 // --- 优先级胶囊 ---
-#let priority_pill(prio) = {
+#let priority_pill(prio, disabled: false) = {
   if prio != none {
-    box(fill: c_prio_bg, radius: 3pt, inset: (x: 4pt, y: 1pt), baseline: 1pt)[
-      #text(fill: c_prio_text, size: 7pt, weight: "bold")[P:#prio]
+    box(
+      fill: if disabled { c_dis_badge_bg } else { c_prio_bg },
+      radius: 3pt, inset: (x: 4pt, y: 1pt), baseline: 1pt,
+    )[
+      #text(fill: if disabled { c_dis_badge_text } else { c_prio_text }, size: 7pt, weight: "bold")[P:#prio]
     ]
   }
 }
@@ -265,7 +268,8 @@
 }
 
 // --- 拆分着色 (event/filter 视图) ---
-#let format_desc(content) = {
+#let format_desc(content, disabled: false) = {
+  let base_fill = if disabled { c_dis_cmd } else { c_desc_text }
   hl({
     if content.starts-with("@") {
       let parts = content.split(" · ")
@@ -273,16 +277,16 @@
       let desc_part = if parts.len() > 1 { parts.slice(1).join(" · ") } else { "" }
 
       if id_part.starts-with("@MCP/") {
-         text(size: 9pt, fill: c_tag_mcp, weight: "bold")[#id_part]
+         text(size: 9pt, fill: if disabled { c_dis_cmd } else { c_tag_mcp }, weight: "bold")[#id_part]
       } else {
-         text(size: 9pt, fill: c_plugin_id, weight: "bold")[#id_part]
+         text(size: 9pt, fill: if disabled { c_dis_cmd } else { c_plugin_id }, weight: "bold")[#id_part]
       }
 
       if desc_part != "" {
-         text(size: 9pt, fill: c_desc_text)[ · #desc_part]
+         text(size: 9pt, fill: base_fill)[ · #desc_part]
       }
     } else {
-      text(size: 9pt, fill: c_desc_text)[#content]
+      text(size: 9pt, fill: base_fill)[#content]
     }
   })
 }
@@ -505,6 +509,15 @@
   // 斜杠以圆心 (6pt, 6pt) 为对称中心: 半长 3.2pt 的轴向分量 3.2/√2 ≈ 2.263pt
   #place(top + left, line(start: (3.737pt, 8.263pt), end: (8.263pt, 3.737pt), stroke: 1pt + c_dis_icon))
 ]
+
+// ============================================================
+// 已关闭插件的行 (事件 / 过滤器面板)
+// 数据层给节点 disabled=true 时整行灰化, 与 /helps 的插件行同一套 disabled_* 颜色
+// ============================================================
+#let node_disabled(node) = node.at("disabled", default: false)
+#let node_name_fill(node) = if node_disabled(node) { c_dis_name } else { c_leaf_text }
+#let node_desc_fill(node) = if node_disabled(node) { c_dis_cmd } else { c_desc_text }
+#let node_mark(node) = if node_disabled(node) { h(4pt); disabled_icon } else { none }
 
 // ============================================================
 // 插件 Item (分类卡片内的一行)
@@ -912,13 +925,17 @@
 
 // --- 单行模式 ---
 #let render_single_row(node) = {
+  let ndis = node_disabled(node)
   if node.tag == "regex_pattern" {
     grid(
       columns: (auto, 1fr), gutter: 6pt,
       align(top)[#get_node_icon(node)],
       align(left + horizon)[
-         #box(fill: c_regex_bg, radius: 3pt, inset: (x: 4pt, y: 2pt))[
-           #text(size: 10pt, fill: c_regex_text)[#hl(node.name)]
+         #box(
+           fill: if ndis { c_dis_card_bg } else { c_regex_bg },
+           radius: 3pt, inset: (x: 4pt, y: 2pt),
+         )[
+           #text(size: 10pt, fill: if ndis { c_dis_cmd } else { c_regex_text })[#hl(node.name)]
          ]
       ]
     )
@@ -932,11 +949,12 @@
              #layout(size => {
                 let safe_name = breakable_id(node.name)
                 let content = box[
-                   #text(weight: "bold", fill: c_leaf_text, size: 11pt)[#hl(safe_name)]
+                   #text(weight: "bold", fill: node_name_fill(node), size: 11pt)[#hl(safe_name)]
                    #if node.priority != none {
                       h(4pt)
-                      priority_pill(node.priority)
+                      priority_pill(node.priority, disabled: ndis)
                    }
+                   #node_mark(node)
                 ]
                 adaptive_text(content, size.width)
              })
@@ -951,9 +969,10 @@
       columns: (auto, auto, 1fr), gutter: 6pt,
       align(right)[#get_node_icon(node)],
       align(left)[
-        #text(weight: "bold", fill: c_leaf_text)[#hl(node.name)]
+        #text(weight: "bold", fill: node_name_fill(node))[#hl(node.name)]
+        #node_mark(node)
       ],
-      align(left + horizon)[#text(size: 9pt, fill: c_desc_text)[#node.desc]]
+      align(left + horizon)[#text(size: 9pt, fill: node_desc_fill(node))[#node.desc]]
     )
     v(0pt)
   }
@@ -961,20 +980,29 @@
 
 // --- 紧凑块 ---
 #let render_compact_block(node) = {
+  let ndis = node_disabled(node)
   box(
-    width: 100%, fill: c_box_bg, radius: 4pt, stroke: 0.5pt + c_box_stroke, inset: (x: 4pt, y: 6pt),
+    width: 100%,
+    fill: if ndis { c_dis_card_bg } else { c_box_bg },
+    radius: 4pt,
+    stroke: 0.5pt + (if ndis { c_dis_card_border } else { c_box_stroke }),
+    inset: (x: 4pt, y: 6pt),
   )[
     #align(center)[
        #if node.tag != "normal" { get_node_icon(node) }
-       #text(size: 10pt, weight: "bold", fill: c_leaf_text)[#hl(node.name)]
+       #text(size: 10pt, weight: "bold", fill: node_name_fill(node))[#hl(node.name)]
     ]
   ]
 }
 
 // --- 富文本卡片 (Giant/Singles) ---
 #let render_rich_block(node) = {
+  let ndis = node_disabled(node)
   box(
-    width: 100%, fill: c_rich_bg, radius: 4pt, inset: 8pt, stroke: 0.5pt + c_box_stroke
+    width: 100%,
+    fill: if ndis { c_dis_card_bg } else { c_rich_bg },
+    radius: 4pt, inset: 8pt,
+    stroke: 0.5pt + (if ndis { c_dis_card_border } else { c_box_stroke }),
   )[
     #grid(
          columns: (auto, 1fr), gutter: 4pt,
@@ -982,22 +1010,22 @@
          layout(size => {
             let safe_name = breakable_id(node.name)
 
-            let title_obj = text(weight: "bold", fill: c_leaf_text, hl(safe_name))
+            let title_obj = text(weight: "bold", fill: node_name_fill(node), hl(safe_name))
 
             let prio_obj = if node.priority != none {
-                h(4pt) + priority_pill(node.priority)
+                h(4pt) + priority_pill(node.priority, disabled: ndis)
             } else {
                 none
             }
 
-            let content = box(title_obj + prio_obj)
+            let content = box(title_obj + prio_obj + node_mark(node))
             adaptive_text(content, size.width)
          })
     )
 
     #if node.desc != "" {
          v(2pt)
-         format_desc(node.desc)
+         format_desc(node.desc, disabled: ndis)
     }
 
     #if node.children != none and node.children.len() > 0 {
@@ -1011,8 +1039,12 @@
         grid(
           columns: (1fr), row-gutter: 4pt,
           ..node.children.map(child => {
-             box(fill: c_regex_bg, radius: 3pt, inset: (x: 4pt, y: 2pt), width: 100%)[
-               #text(size: 9pt, fill: c_regex_text)[#hl(child.name)]
+             let cdis = node_disabled(child)
+             box(
+               fill: if cdis { c_dis_card_bg } else { c_regex_bg },
+               radius: 3pt, inset: (x: 4pt, y: 2pt), width: 100%,
+             )[
+               #text(size: 9pt, fill: if cdis { c_dis_cmd } else { c_regex_text })[#hl(child.name)]
              ]
           })
         )
@@ -1026,9 +1058,9 @@
                stack(
                    spacing: 3pt,
                    layout(size => {
-                       let child_title = text(size: 9pt, fill: c_leaf_text, weight: "bold", hl(child.name))
+                       let child_title = text(size: 9pt, fill: node_name_fill(child), weight: "bold", hl(child.name))
                        let child_prio = if child.priority != none {
-                           h(2pt) + priority_pill(child.priority)
+                           h(2pt) + priority_pill(child.priority, disabled: node_disabled(child))
                        } else {
                            none
                        }
@@ -1036,7 +1068,7 @@
                    }),
                    if child.desc != "" {
                       h(3pt)
-                      format_desc(child.desc)
+                      format_desc(child.desc, disabled: node_disabled(child))
                    }
                )
              )
@@ -1050,14 +1082,18 @@
 // --- 标准递归 ---
 #let render_node_standard(node, indent_level: 0) = {
   if node.is_group {
+    let gdis = node_disabled(node)
     let content = [
         #grid(
           columns: (auto, 1fr), gutter: 6pt,
-          align(horizon)[#if indent_level == 0 { text(fill: c_group_title)[📂] } else { sub_arrow }],
+          align(horizon)[#if indent_level == 0 {
+            text(fill: if gdis { c_dis_icon } else { c_group_title })[📂]
+          } else { sub_arrow }],
           align(horizon)[
-             #let title_color = if indent_level == 0 { c_group_title } else { c_plugin_id }
+             #let title_color = if gdis { c_dis_name } else if indent_level == 0 { c_group_title } else { c_plugin_id }
              #text(weight: "bold", fill: title_color, size: 11.5pt)[#hl(node.name)]
-             #if node.desc != "" { h(0.5em); text(size: 9pt, fill: c_desc_text)[#node.desc] }
+             #if gdis { h(4pt); disabled_icon }
+             #if node.desc != "" { h(0.5em); text(size: 9pt, fill: if gdis { c_dis_cmd } else { c_desc_text })[#node.desc] }
           ]
         )
 
@@ -1088,7 +1124,7 @@
         }
     ]
     if indent_level == 0 {
-      block(width: 100%, fill: c_group_bg, radius: 6pt, inset: 8pt, below: 6pt, above: 6pt)[#content]
+      block(width: 100%, fill: if gdis { c_dis_card_bg } else { c_group_bg }, radius: 6pt, inset: 8pt, below: 6pt, above: 6pt)[#content]
     } else {
       block(width: 100%, fill: c_card, inset: (left: 8pt, rest: 6pt), stroke: (left: 3pt + c_group_title), radius: (right: 4pt), below: 4pt, above: 4pt)[#content]
     }
@@ -1201,15 +1237,21 @@
         columns: range(content_cols).map(_ => 1fr), gutter: 12pt,
         ..singles.map(plugin => {
           let cmd = plugin.nodes.at(0)
+          let sdis = node_disabled(cmd)
            box(
-            width: 100%, fill: c_rich_bg, radius: 4pt, inset: 8pt, stroke: 0.5pt + c_box_stroke
+            width: 100%,
+            fill: if sdis { c_dis_card_bg } else { c_rich_bg },
+            radius: 4pt, inset: 8pt,
+            stroke: 0.5pt + (if sdis { c_dis_card_border } else { c_box_stroke }),
           )[
             #grid(
                columns: (auto, 1fr, auto), gutter: 4pt,
                get_node_icon(cmd),
                layout(size => {
                   let safe_name = breakable_id(cmd.name)
-                  let content = text(weight: "bold", fill: c_leaf_text)[#hl(safe_name)]
+                  let content = box(
+                    text(weight: "bold", fill: node_name_fill(cmd), hl(safe_name)) + node_mark(cmd)
+                  )
                   adaptive_text(content, size.width)
                }),
                version_pill(plugin.version)
@@ -1231,7 +1273,7 @@
                v(2pt)
                line(length: 100%, stroke: (dash: "dotted", paint: c_soft))
                v(2pt)
-               text(size: 9pt, fill: c_desc_text)[#hl(cmd.desc)]
+               text(size: 9pt, fill: node_desc_fill(cmd))[#hl(cmd.desc)]
             }
           ]
         })

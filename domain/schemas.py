@@ -40,6 +40,8 @@ class RenderNode(BaseModel):
 
     # 样式控制字段
     is_group: bool = Field(default=False, description="是否为容器/分组")
+    # 所属插件已关闭: 事件/过滤器面板据此把该行灰化 (指令模式由 PluginMetadata.disabled 承担)
+    disabled: bool = Field(default=False, description="所属插件是否已关闭 (灰化展示)")
     tag: str = Field(default="normal", description="标记类型: normal/admin/event")
     priority: int | None = Field(default=None, description="事件监听优先级")
     aliases: list[str] = Field(

@@ -716,6 +716,10 @@ class TypstPluginConfig:
     background_dir: str
     background_random: bool
     hero_header: bool
+    # 帮助面板隐藏已关闭插件 (关闭 = 灰化列出, 与历史行为一致)
+    hide_disabled_in_help: bool
+    # 事件/过滤器面板隐藏已关闭插件 (关闭 = 照常列出并标注已关闭)
+    hide_disabled_in_events: bool
 
     rendering: RenderingConfig
     appearance: AppearanceConfig
@@ -768,6 +772,14 @@ class TypstPluginConfig:
             raw_config.get("background_random"), DefaultCFG.BACKGROUND_RANDOM
         )
         hero_header = _as_bool(raw_config.get("hero_header"), DefaultCFG.HERO_HEADER)
+        hide_disabled_in_help = _as_bool(
+            raw_config.get("hide_disabled_in_help"),
+            DefaultCFG.HIDE_DISABLED_IN_HELP,
+        )
+        hide_disabled_in_events = _as_bool(
+            raw_config.get("hide_disabled_in_events"),
+            DefaultCFG.HIDE_DISABLED_IN_EVENTS,
+        )
 
         logger.debug(
             f"[HelpTypst] 配置加载完毕: PPI={render_cfg.ppi}, Concurrency={render_cfg.max_concurrent_tasks}, 外观预设: {appearance_cfg.active_preset}"
@@ -783,6 +795,8 @@ class TypstPluginConfig:
             background_dir=background_dir,
             background_random=background_random,
             hero_header=hero_header,
+            hide_disabled_in_help=hide_disabled_in_help,
+            hide_disabled_in_events=hide_disabled_in_events,
             rendering=render_cfg,
             appearance=appearance_cfg,
             category=category_cfg,

@@ -82,6 +82,9 @@ class InternalCFG:
         "ignored_plugins",
         # 自定义屏蔽名与上面的勾选项取并集后生效, 漏登记会让改名后的屏蔽不刷新
         "ignored_plugins_custom",
+        # 隐藏开关直接决定面板里有哪些插件, 不登记会让缓存图继续展示已隐藏的条目
+        "hide_disabled_in_help",
+        "hide_disabled_in_events",
         "effective_colors",
         "header_background",
         "background_dir",
@@ -564,6 +567,11 @@ class DefaultCFG:
     BACKGROUND_DIR: str = ""
     BACKGROUND_RANDOM: bool = True
     HERO_HEADER: bool = True
+    # 帮助面板 (/helps /helpss) 是否隐藏已关闭插件: 关闭时灰化列出, 开启后直接不出现
+    HIDE_DISABLED_IN_HELP: bool = False
+    # 事件/过滤器面板 (/events /filters) 是否隐藏已关闭插件: 默认隐藏,
+    # 关闭后照常列出并标注「插件已关闭」
+    HIDE_DISABLED_IN_EVENTS: bool = True
     # 自动预热: 启动后与插件条目变化时, 把静态面板提前编译进缓存
     PREWARM_ENABLED: bool = True
     # 插件条目变化检测间隔 (分钟): 轮询插件指纹, 变了就重编四张静态图
