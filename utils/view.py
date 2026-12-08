@@ -684,7 +684,7 @@ class TypstLayout:
         返回:
           {
             "commands": [{"name", "aliases"}],          # 顶层独立指令
-            "groups": [{"name", "commands": [...]}],    # 指令组
+            "groups": [{"name", "commands": [...]}],    # 指令组 (一个组一项)
             "listeners": [str, ...]                     # 监听器提取的指令关键词
           }
         """
@@ -692,22 +692,12 @@ class TypstLayout:
         groups: list[dict[str, Any]] = []
         for node in plugin.nodes:
             if node.is_group:
-                # 指令组: 递归收集所有子指令
-                group_cmds = self._collect_group_commands(node.children, prefix="")
-                if group_cmds:
-                    groups.append(
-                        {
-                            "name": node.name,
-                            "commands": group_cmds,
-                        }
-                    )
+                groups.extend(self._collect_group_capabilities(node))
             else:
                 # 顶层独立指令
-                params = node.params or ""
-                chip_name = f"{node.name} {params}".strip() if params else node.name
                 commands.append(
                     {
-                        "name": chip_name,
+                        "name": self._chip_label(node),
                         "aliases": list(node.aliases or []),
                     }
                 )
@@ -729,27 +719,40 @@ class TypstLayout:
             result["listeners"] = listeners
         return result
 
-    def _collect_group_commands(
-        self, nodes: list[RenderNode], prefix: str = ""
+    def _collect_group_capabilities(
+        self, group: RenderNode, prefix: str = ""
     ) -> list[dict[str, Any]]:
-        """递归收集指令组内的所有子指令 (扁平列表, 不含嵌套组)。"""
-        cmds: list[dict[str, Any]] = []
-        for node in nodes:
-            if node.is_group:
-                # 嵌套组: 递归, 用组名作为前缀
-                child_prefix = f"{prefix} {node.name}".strip() if prefix else node.name
-                cmds.extend(self._collect_group_commands(node.children, child_prefix))
+        """把一个指令组摊成「一组一项」的列表, 嵌套子组各自成项
+
+        模板按项渲染一块「📂 组名 + 标签区」, 所以子组必须留在自己的项里; 并进父组
+        会让 `mf` / `mf digest` / `mf queue` 三组塌成一块, 组数和指令归属都对不上。
+        子组的项名用完整指令路径 (`mf digest`), 与使用者实际敲的写法一致。
+        自己没有任何指令、只有子组的组不产出项 (空组模板本来就不渲染)。
+        """
+        full_name = f"{prefix} {group.name}".strip() if prefix else group.name
+        own: list[dict[str, Any]] = []
+        nested: list[dict[str, Any]] = []
+        for child in group.children:
+            if child.is_group:
+                nested.extend(self._collect_group_capabilities(child, full_name))
             else:
-                full_name = f"{prefix} {node.name}".strip() if prefix else node.name
-                params = node.params or ""
-                chip_name = f"{full_name} {params}".strip() if params else full_name
-                cmds.append(
+                own.append(
                     {
-                        "name": chip_name,
-                        "aliases": list(node.aliases or []),
+                        "name": self._chip_label(child),
+                        "aliases": list(child.aliases or []),
                     }
                 )
-        return cmds
+        entries: list[dict[str, Any]] = []
+        if own:
+            entries.append({"name": full_name, "commands": own})
+        entries.extend(nested)
+        return entries
+
+    @staticmethod
+    def _chip_label(node: RenderNode) -> str:
+        """chip 显示名: 指令名 + 参数占位 (模板只读这一段文本)"""
+        params = node.params or ""
+        return f"{node.name} {params}".strip() if params else node.name
 
     def _category_color(self, name: str) -> str:
         """解析分类卡片主题色 (统一走主题色槽, 降级链):
