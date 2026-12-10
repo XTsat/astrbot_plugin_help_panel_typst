@@ -119,7 +119,7 @@ llm_summary.json                                                           # 插
 - 读取配置一律经 `TypstPluginConfig.load()`，缺项回退 `DefaultCFG`；不直接散读 `self.config[...]`。`rendering` / `appearance` 等子配置先 `isinstance(v, dict)` 收窄再取键。
 - 防御式校验统一走 `_as_int` / `_as_float` / `_as_bool`（类型异常→默认值、越界截断、布尔只认 `true/false/1/0` 字符串）。
 - `ignored_plugins` 统一转为 `set`，缓存快照中排序后再比较。
-- 已关闭插件（`star.activated is False`）的展示由两个独立开关决定，**不要合并成一个三态项**：`hide_disabled_in_help`（默认 `False`，`/helps` `/helpss` 里灰化列出，开启后跳过）与 `hide_disabled_in_events`（默认 `True`，`/events` `/filters` 跳过，关闭后灰化列出）。两者都进 `CACHE_SENSITIVE_CONFIGS`。事件/过滤器面板的灰化靠 `RenderNode.disabled`（由分析器按 `star.activated` 打标）＋模板的 `node_disabled` / `node_name_fill` / `node_desc_fill` / `node_mark` 取 `disabled_*` 色板实现；两种面板共用同一套灰化色，不要另起一套。
+- 已关闭插件（`star.activated is False`）的展示由两个独立开关决定，**不要合并成一个三态项**：`hide_disabled_in_help` 与 `hide_disabled_in_events`，**默认都是 `False`（灰化列出）**，开启后该类面板直接跳过这些条目。两者都进 `CACHE_SENSITIVE_CONFIGS`。灰化靠 `RenderNode.disabled`（分析器按 `star.activated` 打标）＋模板的 `node_disabled` / `node_name_fill` / `node_desc_fill` 取 `disabled_*` 色板；⊘ 禁用图标只出现在帮助面板的插件行（`plugin_item` 用 `disabled_icon`），事件/过滤器面板只灰化、不挂图标，两处都不要互相串。
 - 分类规则由 `CategoryConfig.match(title, desc)` 归类：**名称/展示名命中优先**于简短描述/描述命中，同层级**长关键词优先**，长度相同按列表顺序；中文关键词子串匹配，纯英文关键词按整词匹配；全部未命中用兜底分类。缓存快照使用 `CategoryConfig.to_plain()`。
 - 颜色来源：内置主题色板在 `DefaultCFG.PRESETS`，分类色槽为 `cat_slot_0`~`cat_slot_9`；分类规则 `color` 支持 `slot_N`、`#RRGGBB`、留空（按顺序自动分配）。新增主题预设只需在 `DefaultCFG.PRESETS` 登记配色，`active_preset` 与字体下拉 `options` 由 `FontManager.update_json_schema` 运行时同步到内存 Schema，不要手改磁盘 schema 的 `options`。
 

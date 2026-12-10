@@ -517,7 +517,6 @@
 #let node_disabled(node) = node.at("disabled", default: false)
 #let node_name_fill(node) = if node_disabled(node) { c_dis_name } else { c_leaf_text }
 #let node_desc_fill(node) = if node_disabled(node) { c_dis_cmd } else { c_desc_text }
-#let node_mark(node) = if node_disabled(node) { h(4pt); disabled_icon } else { none }
 
 // ============================================================
 // 插件 Item (分类卡片内的一行)
@@ -832,7 +831,7 @@
 // ============================================================
 // 分类卡片 (支持 detail 模式: 指令标签组)
 // ============================================================
-#let category_card(cat, detail: false) = {
+#let category_card(cat, detail: false, limit: 0pt) = {
   let name = cat.at("name", default: "")
   let count = cat.at("count", default: 0)
   let plugins = cat.at("plugins", default: ())
@@ -890,7 +889,7 @@
   // 必须允许跨页拆开, 否则超出页面的内容会被直接裁掉, 表现为指令"没渲染完"
   context {
     let card_height = measure(inner).height
-    let must_break = max_page_height_pt > 0pt and card_height > max_page_height_pt
+    let must_break = limit > 0pt and card_height > limit
     block(
       width: 100%, breakable: must_break,
       fill: luma(0, 4%), radius: card_radius,
@@ -902,7 +901,7 @@
 // ============================================================
 // 双栏分类布局 (支持 detail 模式)
 // ============================================================
-#let render_categories(detail: false) = {
+#let render_categories(detail: false, limit: 0pt) = {
   let cols = data.at("category_columns", default: ())
   if cols.len() > 0 {
     // 列数由 Python 侧按页宽决定 (窄页宽 → 单列), 每列等分页宽
@@ -912,7 +911,7 @@
       row-gutter: 12pt,
       ..cols.map(col => {
         align(top)[
-          #stack(spacing: 12pt, ..col.map(cat => category_card(cat, detail: detail)))
+          #stack(spacing: 12pt, ..col.map(cat => category_card(cat, detail: detail, limit: limit)))
         ]
       })
     )
@@ -954,7 +953,6 @@
                       h(4pt)
                       priority_pill(node.priority, disabled: ndis)
                    }
-                   #node_mark(node)
                 ]
                 adaptive_text(content, size.width)
              })
@@ -970,7 +968,6 @@
       align(right)[#get_node_icon(node)],
       align(left)[
         #text(weight: "bold", fill: node_name_fill(node))[#hl(node.name)]
-        #node_mark(node)
       ],
       align(left + horizon)[#text(size: 9pt, fill: node_desc_fill(node))[#node.desc]]
     )
@@ -1018,7 +1015,7 @@
                 none
             }
 
-            let content = box(title_obj + prio_obj + node_mark(node))
+            let content = box(title_obj + prio_obj)
             adaptive_text(content, size.width)
          })
     )
@@ -1092,7 +1089,6 @@
           align(horizon)[
              #let title_color = if gdis { c_dis_name } else if indent_level == 0 { c_group_title } else { c_plugin_id }
              #text(weight: "bold", fill: title_color, size: 11.5pt)[#hl(node.name)]
-             #if gdis { h(4pt); disabled_icon }
              #if node.desc != "" { h(0.5em); text(size: 9pt, fill: if gdis { c_dis_cmd } else { c_desc_text })[#node.desc] }
           ]
         )
@@ -1159,16 +1155,10 @@
 }
 
 // --- 插件卡片入口 ---
-#let plugin_card(plugin, mode: "standard") = {
-  block(
-    width: 100%, breakable: false,
-    fill: luma(0, 6%), radius: card_shadow_radius,
-    inset: (bottom: card_shadow_offset, right: card_shadow_offset),
-  )[
-    #block(
-      width: 100%, radius: card_radius, inset: 12pt,
-      fill: c_card, stroke: 0.5pt + c_box_stroke,
-    )[
+// limit: 一页正文的可用高度 (由 render_page_body 传入, 0pt = 不分页)
+// 卡片默认整体换页, 但比一整页还高时放不下就会被压到页脚上, 必须允许跨页拆开
+#let plugin_card(plugin, mode: "standard", limit: 0pt) = {
+  let inner = [
     #plugin_header(plugin)
     #v(3pt)
     #line(length: 100%, stroke: 1pt + c_soft)
@@ -1204,12 +1194,27 @@
           )
         ]
      }
-     ]
-   ]
+  ]
+
+  context {
+    let card_h = measure(inner).height
+    let must_break = limit > 0pt and card_h > limit
+    block(
+      width: 100%, breakable: must_break,
+      fill: luma(0, 6%), radius: card_shadow_radius,
+      inset: (bottom: card_shadow_offset, right: card_shadow_offset),
+    )[
+      #block(
+        width: 100%, radius: card_radius, inset: 12pt,
+        fill: c_card, stroke: 0.5pt + c_box_stroke,
+        breakable: must_break,
+      )[#inner]
+    ]
+  }
 }
 
 // --- 独立指令区 ---
-#let render_singles_section(singles) = {
+#let render_singles_section(singles, limit: 0pt) = {
   if singles.len() > 0 {
     v(15pt)
     let sample = singles.at(0).nodes.at(0)
@@ -1225,14 +1230,7 @@
       #text(size: 10pt, fill: c_desc_text)[#sub]
     ]
     v(10pt)
-    block(
-      width: 100%, breakable: false,
-      fill: luma(0, 6%), radius: card_shadow_radius,
-      inset: (bottom: card_shadow_offset, right: card_shadow_offset),
-    )[
-      #block(
-        width: 100%, fill: c_card, radius: card_radius, inset: 15pt, stroke: 0.5pt + c_box_stroke
-      )[
+    let items = [
       #grid(
         columns: range(content_cols).map(_ => 1fr), gutter: 12pt,
         ..singles.map(plugin => {
@@ -1249,9 +1247,7 @@
                get_node_icon(cmd),
                layout(size => {
                   let safe_name = breakable_id(cmd.name)
-                  let content = box(
-                    text(weight: "bold", fill: node_name_fill(cmd), hl(safe_name)) + node_mark(cmd)
-                  )
+                  let content = text(weight: "bold", fill: node_name_fill(cmd), hl(safe_name))
                   adaptive_text(content, size.width)
                }),
                version_pill(plugin.version)
@@ -1278,8 +1274,21 @@
           ]
         })
       )
-      ]
     ]
+    context {
+      let items_h = measure(items).height
+      let must_break = limit > 0pt and items_h > limit
+      block(
+        width: 100%, breakable: must_break,
+        fill: luma(0, 6%), radius: card_shadow_radius,
+        inset: (bottom: card_shadow_offset, right: card_shadow_offset),
+      )[
+        #block(
+          width: 100%, fill: c_card, radius: card_radius, inset: 15pt,
+          stroke: 0.5pt + c_box_stroke, breakable: must_break,
+        )[#items]
+      ]
+    }
   }
 }
 
@@ -1352,7 +1361,7 @@
 }
 
 // --- 插件详情主体 ---
-#let render_plugin_detail() = {
+#let render_plugin_detail(limit: 0pt) = {
   let p = data.at("plugin", default: (:))
   let admin_cmds = data.at("admin_commands", default: ())
   let normal_cmds = data.at("normal_commands", default: ())
@@ -1368,12 +1377,7 @@
 
   v(12pt)
 
-  block(
-    width: 100%, breakable: false,
-    fill: luma(0, 6%), radius: card_shadow_radius,
-    inset: (bottom: card_shadow_offset, right: card_shadow_offset),
-  )[
-    #block(width: 100%, fill: c_card, radius: card_radius, inset: (x: 18pt, y: 16pt))[
+  let card = [
       #align(center)[
         #text(size: 26pt, weight: "bold", fill: title_color)[#p.at("display_name", default: "")]
       ]
@@ -1416,8 +1420,23 @@
       #align(right)[
         #text(size: 8.5pt, fill: c_gray)[共 #(admin_cmds.len() + normal_cmds.len()) 条指令]
       ]
-    ]
   ]
+
+  // 指令特别多的插件, 详情卡会比一整页还高; 不放行拆开就会压到页脚上
+  context {
+    let card_h = measure(card).height
+    let must_break = limit > 0pt and card_h > limit
+    block(
+      width: 100%, breakable: must_break,
+      fill: luma(0, 6%), radius: card_shadow_radius,
+      inset: (bottom: card_shadow_offset, right: card_shadow_offset),
+    )[
+      #block(
+        width: 100%, fill: c_card, radius: card_radius, inset: (x: 18pt, y: 16pt),
+        breakable: must_break,
+      )[#card]
+    ]
+  }
 }
 
 // ============================================================
@@ -1428,7 +1447,7 @@
 
 // ---- 分页渲染 ----
 // 长图不再按像素硬切: 头部与尾部改为页眉/页脚, 每一页都完整重复;
-// 分类卡片本身 breakable: false, 因此只会在分类边界换页, 不会被截成两半。
+// 卡片默认整张换页 (换页点落在卡片边界), 只有单张卡片高过一页正文时才允许跨页拆开。
 #let render_page_header() = {
   if mode == "command" or mode == "command_detail" {
     // 指令模式: 横幅 + 快捷操作
@@ -1460,15 +1479,15 @@
   }
 }
 
-#let render_page_body() = {
+#let render_page_body(limit: 0pt) = {
   if mode == "command" or mode == "command_detail" {
-    render_categories(detail: mode == "command_detail")
+    render_categories(detail: mode == "command_detail", limit: limit)
   } else if mode == "plugin_detail" {
-    render_plugin_detail()
+    render_plugin_detail(limit: limit)
   } else {
     // --- 巨型块 ---
     if data.at("giants", default: ()).len() > 0 {
-      stack(spacing: 10pt, ..data.at("giants", default: ()).map(plugin => plugin_card(plugin, mode: "giant")))
+      stack(spacing: 10pt, ..data.at("giants", default: ()).map(plugin => plugin_card(plugin, mode: "giant", limit: limit)))
       v(15pt)
     }
 
@@ -1480,14 +1499,14 @@
         columns: range(ev_cols.len()).map(_ => 1fr), gutter: 15pt,
         ..ev_cols.map(col_plugins => {
           align(top)[
-            #stack(spacing: 10pt, ..col_plugins.map(plugin => plugin_card(plugin, mode: "standard")))
+            #stack(spacing: 10pt, ..col_plugins.map(plugin => plugin_card(plugin, mode: "standard", limit: limit)))
           ]
         })
       )
     }
 
     // --- Singles ---
-    render_singles_section(data.at("singles", default: ()))
+    render_singles_section(data.at("singles", default: ()), limit: limit)
   }
 }
 
@@ -1499,7 +1518,9 @@
   ]
 }
 
-#let body_block = block(width: content_width)[#render_page_body()]
+// 正文可用高度要量完页眉页脚才知道, 所以正文做成按 limit 现价的闭包:
+// 卡片据此决定「整张换页」还是「跨页拆开」, 不能用页面上限顶替 (会多算页眉页脚)
+#let make_body(limit) = block(width: content_width)[#render_page_body(limit: limit)]
 
 // 页眉/页脚放进页边距区域后, 「页面外沿的呼吸位」只能写在块内部:
 // 页眉上方 24pt、页脚上下各 24pt。这样页眉与正文之间的间距 (头部自带的 8pt)
@@ -1513,10 +1534,12 @@
 // 内容高度用 measure 拿: 放得下就保持原来的「单张整图」, 放不下才切成多页
 #context {
   // 页眉/页脚要放进页边距, 24pt 外沿呼吸位只能写在块内部:
-  // 页眉上方 24pt、页脚上下各 24pt, 再把上面量出的段间距补回去
+  // 页眉上方 24pt、页脚上下各 24pt, 再把段间距补回去
+  // 段间距只与排版参数有关, 与 limit 无关: 用不分页的探针量一次即可
+  let probe = make_body(0pt)
   let flow_gap = (
-    measure(block(width: content_width)[#body_block #body_block]).height
-      - 2 * measure(body_block).height
+    measure(block(width: content_width)[#probe #probe]).height
+      - 2 * measure(probe).height
   )
   let page_header_block = block(width: content_width)[
     #v(24pt)
@@ -1530,8 +1553,11 @@
   ]
   let header_h = measure(page_header_block).height
   let footer_h = measure(page_footer_block).height
-  let body_h = measure(body_block).height
   let cap = max_page_height_pt
+  // 一页里正文真正能用的高度: 卡片超过它就必须允许跨页拆开, 否则会被压到页脚上
+  let limit = if cap > 0pt { calc.max(0pt, cap - header_h - footer_h) } else { 0pt }
+  let body_block = make_body(limit)
+  let body_h = measure(body_block).height
   // 留 8pt 余量, 避免整页高度恰好压线时反复在「单张/分页」之间抖动
   let paginate = cap > 0pt and header_h + footer_h + body_h + 8pt > cap
 

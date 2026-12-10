@@ -12,6 +12,7 @@
 - `command` / `command_detail`：`title`、`mode`、`prefixes`、`fonts`、`plugin_count`、`enabled_count`、`category_columns`
 - `plugin_detail`：`title`、`mode`、`prefixes`、`fonts`、`plugin`、`admin_commands`、`normal_commands`、`event_listeners`
 - `event` / `filter`：`title`、`mode`、`prefixes`、`fonts`、`plugin_count`、`giants`、`columns`、`singles`
+- **分页与卡片拆开**：页眉/页脚高度在结尾的 `#context` 里量出来，再算出「一页正文可用高度」`limit = max_page_height - 页眉 - 页脚`，通过 `make_body(limit) → render_page_body(limit)` 一路传给 `category_card` / `plugin_card` / `render_singles_section` / `render_plugin_detail`。卡片默认整张换页（`must_break = limit > 0pt and 卡片高 > limit`，为 `false` 时不会被拆成两半），只有单卡高过一页正文时才把外层与内层 block 一起设成 `breakable: true`。漏传 `limit`（或让内层 block 保持 `breakable: false`）会让超长内容越过页脚画到页面外——历史 bug 就是这么来的。Typst 里带默认值的参数是命名参数，必须写 `limit: limit`，位置传参会报 `unexpected argument`。
 - 所有模式统一注入 `colors`（激活配色 + 禁用灰化色板：卡片底色为深色时自动换用 `DISABLED_COLORS_DARK`，否则用 `DISABLED_COLORS`）、`system_name`（人格名，空串时模板不渲染该列）、`page_width`（页面总宽度，pt，模板据此设置 `#set page`；缺键按 830pt 兜底）、`content_columns`（卡片内部小块并排列数：页宽 ≥ 830pt 为 3，更窄为 2；缺键按 3 兜底）与 `plugin_two_lines`（插件行双行模式，缺键按 false 兜底）
 
 `core/worker.py` 向模板传入 `sys_inputs`：恒有 `json_string`、`timestamp`；搜索时额外有 `query_regex`（`re.escape` 后的原始关键词）；背景相关为 `bg_image`（相对模板目录的路径）、`hero_header`（`"true"/"false"`）；品牌资源为 `logo_image`（相对模板目录的路径，空串表示文件缺失）；另有 `max_page_height`（按 `split_height × 72 / ppi` 换算成 pt，模板据此控制页脚上提与分页）。改 `view.py` / `worker.py` / `base.typ` 时保持键名一致。
@@ -39,7 +40,7 @@
 2. **新增渲染模式**：必须同时登记 `InternalCFG.CACHE_FILES`（决定缓存文件名与并发锁）、在 `main.py` 绑定指令、在 `utils/view.py` 生成 payload、在 `templates/base.typ` 消费新字段；漏登记会落到 `cache_unknown` 且无锁。
 3. **`RenderMode` 枚举是历史遗留**：当前调度使用字符串 mode，以 `CACHE_FILES` 为准，不要只改枚举就以为新增了模式。四个静态模式现已与枚举成员对齐（新增模式仍需按上一条四处登记）。
 4. **静态产物是「临时 stem + 原子替换」**：编译先写 `temp_<uuid>.png/.webp`，成功后 `os.replace` 成 `cache_menu_*`；不要再改回「编译前先删旧文件」，那会删掉在途请求正在发送的图片。
-5. `rendering.timeout_compile` 与 `rendering.max_concurrent_tasks` 已接入渲染路径（编译外层全局信号量 + `wait_for` 超时）；不要绕过信号量直接调用 `execute_render_task`。
+5. `rendering.timeout_compile` 与 `rendering.max_concurrent_tasks` 已接入渲染路径（编译外层全局信号量 + `wait_for` 超时）；不要绕过信号量直接调用 `execute_render_task`。`wait_for` 的预算是 `timeout_compile + InternalCFG.COMPILE_POSTPROCESS_GRACE`：同一个 worker 任务里既跑 Typst 编译又跑切片/WebP 转码，转码是确定性的 Pillow 工作量，页数多时单靠编译预算会把正常渲染判成超时（事件面板十几页很常见）。
 6. **预热只读不写第二套缓存**：`core/prewarm.py` 一律经 `renderer.render(data_pipeline, mode)` 走正常静态路径（同样的 hash/快照校验、同样的原子替换）；`prewarm_enabled` / `prewarm_interval` 只控制何时触发，**不改变出图**，因此不要加入 `CACHE_SENSITIVE_CONFIGS`。
 7. **进程池启动方式可切**：`_compile_once` 统一经 `TypstRenderer._new_process_pool()` 建池，不要直接 `ProcessPoolExecutor(max_workers=1)`。默认 fork（快）；`rendering.compile_use_spawn` 打开后走 spawn，用于规避「主进程加载了自带线程池的原生库（onnxruntime / OpenBLAS 等）→ fork 出的 worker 在 libc 内 segfault → BrokenProcessPool」这一类宿主环境崩溃。两条路径的产物必须一致，改动编译参数时都要测。该开关**不影响出图内容**，不要加入 `CACHE_SENSITIVE_CONFIGS`。
 

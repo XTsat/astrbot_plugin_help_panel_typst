@@ -42,13 +42,13 @@
     "description": "帮助面板隐藏已关闭插件",
     "type": "bool",
     "default": false,
-    "hint": "默认关闭：在 AstrBot 里关闭的插件仍会出现在 /helps 与 /helpss 中（灰色显示，方便看出哪些插件被关掉）。开启后这些插件不再出现在帮助面板，编号也随之顺延"
+    "hint": "默认关闭：在 AstrBot 里关闭的插件仍会出现在 /helps 与 /helpss 中（灰色显示并带 ⊘ 标记，方便看出哪些插件被关掉）。开启后这些插件不再出现在帮助面板，编号也随之顺延"
   },
   "hide_disabled_in_events": {
     "description": "事件 / 过滤器面板隐藏已关闭插件",
     "type": "bool",
-    "default": true,
-    "hint": "默认开启：/events 与 /filters 不列出已关闭插件的监听与过滤器。关闭后照常列出，并在描述末尾标注「插件已关闭」"
+    "default": false,
+    "hint": "默认关闭：/events 与 /filters 照常列出已关闭插件的监听与过滤器（灰色显示）。开启后这些行不再出现"
   },
   "custom_font_path": {
     "description": "自定义字体目录",

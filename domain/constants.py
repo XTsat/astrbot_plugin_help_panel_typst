@@ -115,6 +115,11 @@ class InternalCFG:
     # 请求都只能等超时失败 (必须重载插件才能恢复), 故由看门狗到点后强制夺回令牌
     COMPILE_TOKEN_HOLD_FACTOR: float = 2.0
 
+    # 编译任务里「Typst 编译」之外的固定预算 (秒): 切片与 WebP 转码是确定性的 Pillow
+    # 工作量, 长图页数一多 (事件面板十几页很常见) 就会被 timeout_compile 误判成超时,
+    # 因此这段时间单独给, 不占用用户可调的编译超时
+    COMPILE_POSTPROCESS_GRACE: float = 30.0
+
     # 默认设计页宽: 三列布局 (事件/过滤器外栏、卡片内功能块/指令标签) 按该宽度排定,
     # 页宽再窄就退回两列, 避免每列被压到放不下标签/描述
     DESIGN_PAGE_WIDTH: float = 830.0
@@ -569,9 +574,8 @@ class DefaultCFG:
     HERO_HEADER: bool = True
     # 帮助面板 (/helps /helpss) 是否隐藏已关闭插件: 关闭时灰化列出, 开启后直接不出现
     HIDE_DISABLED_IN_HELP: bool = False
-    # 事件/过滤器面板 (/events /filters) 是否隐藏已关闭插件: 默认隐藏,
-    # 关闭后照常列出并标注「插件已关闭」
-    HIDE_DISABLED_IN_EVENTS: bool = True
+    # 事件/过滤器面板 (/events /filters) 是否隐藏已关闭插件: 默认灰化列出, 与帮助面板同一口径
+    HIDE_DISABLED_IN_EVENTS: bool = False
     # 自动预热: 启动后与插件条目变化时, 把静态面板提前编译进缓存
     PREWARM_ENABLED: bool = True
     # 插件条目变化检测间隔 (分钟): 轮询插件指纹, 变了就重编四张静态图

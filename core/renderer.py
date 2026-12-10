@@ -665,7 +665,10 @@ class TypstRenderer:
             images = await asyncio.wait_for(
                 asyncio.wrap_future(future),
                 # 下限已由 config.load / 预览样式统一夹紧, 这里不再另设兜底
-                timeout=float(self.cfg.rendering.timeout_compile),
+                # 额外给转码留固定预算: 编译与切片/转码在同一个 worker 任务里, 长图
+                # 页数多时光算编译超时会把「正常但慢」的转码也判成超时
+                timeout=float(self.cfg.rendering.timeout_compile)
+                + InternalCFG.COMPILE_POSTPROCESS_GRACE,
             )
         except BaseException:
             if future is None or future.done():
